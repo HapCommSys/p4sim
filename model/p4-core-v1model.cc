@@ -532,6 +532,14 @@ void
 P4CoreV1model::PortTxComplete(uint32_t port)
 {
     NS_LOG_FUNCTION(this << port);
+    if (m_tmFrameOnBridgePort.erase(port) > 0)
+    {
+        // The bridge port has sent the TM's frame (see TmTransmit()). Notify the
+        // TM in an event of its own: the device calls this from its end of
+        // transmission, and the TM sends the port's next frame at once.
+        ScheduleTmNotifyTxDone(port, Time(0), TmTxOutcome::TRANSMITTED);
+        return;
+    }
     CheckPendingSwap(); // a frame left the port, or the device refused it
 
     auto& pstate = m_portTxState[port];
@@ -1196,8 +1204,9 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
 
     // Serialisation time is set by the port's channel (the PHY), not by the TM.
     // SendNs3Packet() reports whether the frame was actually handed to the wire
-    // and, if so, its serialisation time -- so we neither recompute that time
-    // independently (which could drift) nor count a dropped frame as sent.
+    // and, on a switched-Ethernet port, its serialisation time -- so we neither
+    // recompute that time independently (which could drift) nor count a
+    // dropped frame as sent.
     Time txTime;
     bool sent = m_switchNetDevice->SendNs3Packet(ns_packet,
                                                  static_cast<int>(outPort),
@@ -1209,13 +1218,20 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
     // sender is then free to send the next frame (the channel allows this while
     // the frame is still propagating).  On failure (channel busy / bad port),
     // free the port now and account for the frame as dropped.
-    if (sent)
+    if (!sent)
     {
-        ScheduleTmNotifyTxDone(outPort, txTime, TmTxOutcome::TRANSMITTED);
+        ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
+    }
+    else if (m_switchNetDevice->GetBridgePort(outPort))
+    {
+        // A bridge port's device reports the end of the transmission itself
+        // (PhyTxEnd, with its own framing and gap; or one transmission time
+        // later if it has no such trace): PortTxComplete() notifies the TM
+        m_tmFrameOnBridgePort.insert(outPort);
     }
     else
     {
-        ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
+        ScheduleTmNotifyTxDone(outPort, txTime, TmTxOutcome::TRANSMITTED);
     }
 }
 

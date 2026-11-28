@@ -17,8 +17,10 @@
 #include "ns3/csma-module.h"
 #include "ns3/eth-net-device.h"
 #include "ns3/network-module.h"
+#include "ns3/p4-core-v1model.h"
 #include "ns3/p4-p2p-helper.h"
 #include "ns3/p4-switch-net-device.h"
+#include "ns3/p4-traffic-manager.h"
 #include "ns3/p4sim-ns3-compat.h"
 #include "ns3/simple-channel.h"
 #include "ns3/simple-net-device.h"
@@ -56,16 +58,26 @@ RecordMac(std::vector<uint32_t>* sizes, Ptr<const Packet> packet)
     sizes->push_back(packet->GetSize());
 }
 
+/// Records when a device takes a frame (MacTx) or ends its transmission (PhyTxEnd)
+void
+RecordTime(std::vector<Time>* times, Ptr<const Packet>)
+{
+    times->push_back(Simulator::Now());
+}
+
 } // namespace
 
 /// See the file comment
 class BridgePortTestCase : public TestCase
 {
   public:
-    BridgePortTestCase(const std::string& archName, uint32_t arch)
-        : TestCase(archName + ": congested CSMA and point-to-point bridge ports send back to back"),
+    /// \param voq EnableVoqFabric (v1model)
+    BridgePortTestCase(const std::string& archName, uint32_t arch, bool voq = false)
+        : TestCase(archName + (voq ? ", VOQ fabric" : "") +
+                   ": congested CSMA and point-to-point bridge ports send back to back"),
           m_archName(archName),
-          m_arch(arch)
+          m_arch(arch),
+          m_voq(voq)
     {
     }
 
@@ -88,12 +100,15 @@ class BridgePortTestCase : public TestCase
 
     std::string m_archName;
     uint32_t m_arch;
+    bool m_voq; ///< EnableVoqFabric
     Ptr<SwitchedEthernetHostDevice> m_host0;
     Ptr<NetDevice> m_host1; ///< CSMA
     Ptr<NetDevice> m_host2; ///< P4 point-to-point
     std::vector<Arrival> m_phy1;
     std::vector<Arrival> m_phy2;
     std::vector<uint32_t> m_mac1; ///< sizes host 1 passes up
+    std::vector<Time> m_taken[2]; ///< when the switch's CSMA and P2P port devices took a frame
+    std::vector<Time> m_sent[2];  ///< when they ended its transmission
 };
 
 void
@@ -129,6 +144,7 @@ BridgePortTestCase::DoRun()
                      StringValue(CreateDataDirFilename("p4src/egress_ports/egress_ports_" +
                                                        m_archName + ".json")));
     sw->SetAttribute("FlowTablePath", StringValue(""));
+    sw->SetAttribute("EnableVoqFabric", BooleanValue(m_voq));
     switchNode->AddDevice(sw);
 
     // Port 0: switched Ethernet, 10 Gbps
@@ -159,6 +175,14 @@ BridgePortTestCase::DoRun()
     m_host1->TraceConnectWithoutContext("PhyRxEnd", MakeBoundCallback(&RecordPhy, &m_phy1));
     m_host2->TraceConnectWithoutContext("PhyRxEnd", MakeBoundCallback(&RecordPhy, &m_phy2));
     m_host1->TraceConnectWithoutContext("MacRx", MakeBoundCallback(&RecordMac, &m_mac1));
+    Ptr<NetDevice> switchPorts[2] = {csmaDevs.Get(0), p2pDevs.Get(0)};
+    for (int i = 0; i < 2; i++)
+    {
+        switchPorts[i]->TraceConnectWithoutContext("MacTx",
+                                                   MakeBoundCallback(&RecordTime, &m_taken[i]));
+        switchPorts[i]->TraceConnectWithoutContext("PhyTxEnd",
+                                                   MakeBoundCallback(&RecordTime, &m_sent[i]));
+    }
     sw->Initialize();
 
     NS_TEST_EXPECT_MSG_EQ(sw->GetNPorts(), 3, "The switch does not have 3 ports");
@@ -236,6 +260,23 @@ BridgePortTestCase::DoRun()
     {
         NS_TEST_EXPECT_MSG_EQ(size, PAYLOAD + 14 + 4, "Host 1 got a frame of the wrong size");
     }
+    // The switch hands a port's device its next frame only once the device has
+    // sent the last one: the frames wait in the switch's queues, not in the
+    // device's
+    const char* names[2] = {"CSMA port", "P2P port"};
+    for (int i = 0; i < 2; i++)
+    {
+        NS_TEST_EXPECT_MSG_EQ(m_taken[i].size(),
+                              N_FRAMES / 2 + 1,
+                              names[i] << ": frames the device took");
+        for (size_t k = 1; k < m_taken[i].size() && k <= m_sent[i].size(); k++)
+        {
+            NS_TEST_EXPECT_MSG_GT_OR_EQ(m_taken[i][k],
+                                        m_sent[i][k - 1],
+                                        names[i] << ": frame " << k
+                                                 << " handed over before the last one was sent");
+        }
+    }
 }
 
 /**
@@ -259,13 +300,9 @@ class BridgePortNoTxEndTestCase : public TestCase
     /// The name of the test case
     static std::string Name(DataRate rate, bool voq)
     {
-        if (voq)
-        {
-            return "v1model, VOQ fabric: a bridge port without a data rate sends every frame";
-        }
-        return rate.GetBitRate() == 0
-                   ? "v1model: a bridge port without PhyTxEnd sends every frame"
-                   : "v1model: a bridge port without PhyTxEnd sends at its data rate";
+        return std::string(voq ? "v1model, VOQ fabric: " : "v1model: ") +
+               (rate.GetBitRate() == 0 ? "a bridge port without PhyTxEnd sends every frame"
+                                       : "a bridge port without PhyTxEnd sends at its data rate");
     }
 
     void DoRun() override;
@@ -314,8 +351,6 @@ BridgePortNoTxEndTestCase::DoRun()
                      StringValue(CreateDataDirFilename(
                          "p4src/egress_ports/egress_ports_v1model.json")));
     sw->SetAttribute("FlowTablePath", StringValue(""));
-    // With the VOQ fabric, the traffic manager asks the port for each frame's
-    // transmission time: 0 without a data rate
     sw->SetAttribute("EnableVoqFabric", BooleanValue(m_voq));
     switchNode->AddDevice(sw);
 
@@ -364,6 +399,15 @@ BridgePortNoTxEndTestCase::DoRun()
                                   "Frame " << k << " not one transmission time after the last");
         }
     }
+    if (m_voq)
+    {
+        // The frames went through the VOQ fabric's traffic manager
+        auto core = dynamic_cast<P4CoreV1model*>(sw->GetCore());
+        NS_TEST_ASSERT_MSG_EQ((core && core->GetTrafficManager()), true, "No traffic manager");
+        const P4TrafficManager::TmStats& stats = core->GetTrafficManager()->GetStats();
+        NS_TEST_EXPECT_MSG_EQ(stats.totalTransmitted, 5, "Frames the traffic manager sent");
+        NS_TEST_EXPECT_MSG_EQ(stats.totalDropped, 0, "Frames the traffic manager dropped");
+    }
 }
 
 static class P4BridgePortTestSuite : public TestSuite
@@ -374,8 +418,11 @@ static class P4BridgePortTestSuite : public TestSuite
     {
         AddTestCase(new BridgePortTestCase("v1model", P4SWITCH_ARCH_V1MODEL), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortTestCase("psa", P4SWITCH_ARCH_PSA), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortTestCase("v1model", P4SWITCH_ARCH_V1MODEL, true),
+                    P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortNoTxEndTestCase(DataRate(0)), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortNoTxEndTestCase(DataRate("100Mbps")), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortNoTxEndTestCase(DataRate(0), true), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortNoTxEndTestCase(DataRate("100Mbps"), true), P4SIM_TEST_QUICK);
     }
 } g_p4BridgePortTestSuite;

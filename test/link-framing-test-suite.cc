@@ -345,12 +345,28 @@ class P2pFramingTestCase : public TestCase
     uint32_t m_payload;    ///< the payload of each frame
 };
 
-/// The switch's estimate of the time of a frame on a P4 point-to-point bridge port
-class BridgePortEstimateTestCase : public TestCase
+namespace
+{
+
+/// Records when a port of the switch reports that it is free again
+void
+RecordPortTxDone(std::vector<Time>* times, uint32_t /*port*/)
+{
+    times->push_back(Simulator::Now());
+}
+
+} // namespace
+
+/**
+ * The time of a frame on a P4 point-to-point bridge port: the switch gives no
+ * estimate (txTime stays as it was); the port reports that it is free again
+ * after the frame's bytes on the wire and the gap, with the device's framing
+ */
+class BridgePortTxEndTestCase : public TestCase
 {
   public:
     /// \param framing the Framing attribute of the port's devices
-    explicit BridgePortEstimateTestCase(const std::string& framing)
+    explicit BridgePortTxEndTestCase(const std::string& framing)
         : TestCase("v1model: the time of a frame on a P4 point-to-point bridge port, " + framing),
           m_framing(framing)
     {
@@ -375,6 +391,8 @@ class BridgePortEstimateTestCase : public TestCase
         NetDeviceContainer devices = p2p.Install(switchNode, hostNode);
         sw->AddBridgePort(devices.Get(0));
         sw->Initialize();
+        std::vector<Time> done;
+        sw->SetPortTxDoneCallback(MakeBoundCallback(&RecordPortTxDone, &done));
 
         Ptr<Packet> frame = Create<Packet>(payload);
         EthernetHeader eth;
@@ -382,16 +400,23 @@ class BridgePortEstimateTestCase : public TestCase
         eth.SetDestination(Mac48Address("00:00:00:00:00:02"));
         eth.SetLengthType(0x88b5);
         frame->AddHeader(eth);
-        Time txTime;
+        const Time unset = Seconds(-1);
+        Time txTime = unset;
         bool sent = sw->SendNs3Packet(frame, 0, 0x88b5, Mac48Address("00:00:00:00:00:02"), &txTime);
         Simulator::Run();
         Simulator::Destroy();
 
         NS_TEST_ASSERT_MSG_EQ(sent, true, "The port did not take the frame");
+        NS_TEST_EXPECT_MSG_EQ(txTime, unset, "The switch estimated the time of the frame");
+        // The device is free again after the frame's bytes on the wire and the
+        // gap of its framing
         uint32_t wire = (m_framing == "Ethernet") ? EthernetWireBytes(payload) : payload + 14;
-        NS_TEST_EXPECT_MSG_EQ(txTime,
-                              NanoSeconds(wire * 8),
-                              "Wrong time for a frame of " << wire << " bytes at 1 Gbps");
+        uint32_t gap = (m_framing == "Ethernet") ? 12 : 0;
+        NS_TEST_ASSERT_MSG_EQ(done.size(), 1, "The port did not report the end of the frame");
+        NS_TEST_EXPECT_MSG_EQ(done[0],
+                              NanoSeconds((wire + gap) * 8),
+                              "Wrong time for a frame of " << wire << " bytes and a gap of " << gap
+                                                           << " at 1 Gbps");
     }
 
     std::string m_framing; ///< the Framing attribute of the port's devices
@@ -445,7 +470,7 @@ static class LinkFramingTestSuite : public TestSuite
                                            "Ethernet",
                                            20),
                     P4SIM_TEST_QUICK);
-        AddTestCase(new BridgePortEstimateTestCase("None"), P4SIM_TEST_QUICK);
-        AddTestCase(new BridgePortEstimateTestCase("Ethernet"), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortTxEndTestCase("None"), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortTxEndTestCase("Ethernet"), P4SIM_TEST_QUICK);
     }
 } g_linkFramingTestSuite;

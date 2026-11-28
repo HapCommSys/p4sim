@@ -600,7 +600,7 @@ P4SwitchNetDevice::SendNs3Packet(Ptr<Packet> packetOut,
     // The P4 pipeline delivers a full Ethernet frame.
     if (m_bridgePorts[outPort])
     {
-        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut, txTime);
+        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut);
     }
     // Transmit it directly onto the channel.
     return TransmitOn(static_cast<uint32_t>(outPort), packetOut, txTime);
@@ -799,7 +799,7 @@ P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
 }
 
 bool
-P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame, Time* txTime)
+P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame)
 {
     // The port device adds its own header, so hand it the frame's addresses
     // and EtherType without the Ethernet header. Every frame here has one:
@@ -815,23 +815,6 @@ P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame, Time* txTi
         NS_LOG_WARN("SendOnBridgePort: port " << port << " did not take the frame, dropping");
         m_macTxDropTrace(frame);
         return false;
-    }
-    if (txTime)
-    {
-        // With the port's framing, if its device has one (the P4 point-to-point
-        // device; ns-3's CSMA device adds its FCS and gap itself). Without a
-        // data rate (a SimpleNetDevice, or a device without a DataRate
-        // attribute), 0: the port is free again at once, as below.
-        P4SIM_ENUM_VALUE(LinkFraming::Type) framing;
-        LinkFraming::Type type = LinkFraming::NONE;
-        if (m_bridgePorts[port]->GetAttributeFailSafe("Framing", framing))
-        {
-            type = static_cast<LinkFraming::Type>(framing.Get());
-        }
-        DataRate rate = GetPortDataRate(port);
-        *txTime = (rate.GetBitRate() > 0)
-                      ? rate.CalculateBytesTxTime(LinkFraming(type).GetWireBytes(frame->GetSize()))
-                      : Time(0);
     }
     if (!m_bridgePortTxEnd[port])
     {
@@ -1207,7 +1190,7 @@ P4SwitchNetDevice::SendFrom(Ptr<Packet> packet,
         m_snifferTrace(frame);
         if (m_bridgePorts[i])
         {
-            SendOnBridgePort(static_cast<uint32_t>(i), frame, nullptr);
+            SendOnBridgePort(static_cast<uint32_t>(i), frame);
         }
         else
         {
