@@ -85,16 +85,15 @@ P4LearningTable::Apply(const P4Digest& digest)
         return;
     }
 
-    if (m_config.capacity > 0 && m_entries.size() >= m_config.capacity)
+    if (m_config.capacity > 0 && m_entries.size() >= m_config.capacity && !m_config.evictOldest)
     {
-        if (!m_config.evictOldest)
-        {
-            m_rejected++;
-            return;
-        }
-        EvictOldest();
+        m_rejected++;
+        return;
     }
 
+    // Add first, and make room only for an entry that BMv2 took: a key that the
+    // P4 table holds already (the controller or the flow table installed it)
+    // gives DUPLICATE_ENTRY and must not cost a learned entry
     Entry entry;
     entry.params = params;
     entry.lastSeen = Simulator::Now();
@@ -102,7 +101,8 @@ P4LearningTable::Apply(const P4Digest& digest)
     if (rc == bm::MatchErrorCode::TABLE_FULL && m_config.evictOldest && !m_entries.empty())
     {
         // The P4 table is full before the target's capacity, or the target
-        // gives none: it limits the learning table
+        // gives none: it limits the learning table. (BMv2 reports a duplicate
+        // key before a full table.)
         EvictOldest();
         rc = Add(key, params, &entry.handle);
     }
@@ -112,6 +112,10 @@ P4LearningTable::Apply(const P4Digest& digest)
         NS_LOG_WARN("Cannot add a learned entry to " << m_config.table << " (BMv2 error "
                                                      << static_cast<int>(rc) << ")");
         return;
+    }
+    if (m_config.capacity > 0 && m_entries.size() >= m_config.capacity)
+    {
+        EvictOldest(); // the new key is not in m_entries yet
     }
     StartAging(key, m_entries.emplace(key, entry).first->second);
 }

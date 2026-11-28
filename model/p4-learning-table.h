@@ -78,7 +78,8 @@ class P4LearningTable
 
     /**
      * \return the digests not learned: the table was full and does not evict,
-     * or BMv2 did not take the entry
+     * or BMv2 did not take the entry (for example, the P4 table holds the key
+     * already, from the controller or the flow table; no entry is evicted then)
      */
     uint64_t GetNRejected() const;
 

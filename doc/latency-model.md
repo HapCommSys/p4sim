@@ -54,6 +54,13 @@ queues is max(last bit + MAC receive, the time the pipeline takes it) + Model A
 + the latency. A cut-through switch has no input buffer and needs `SwitchRate`
 0.
 
+The same holds for a store-and-forward profile with a clock and a lookup limit
+(`clock_period_ns`, `lookups_per_cycle`): the pipeline takes a frame at its
+lookup, on the first clock edge at or after its last bit, so the frame can
+reach the queues up to one clock period later than last bit + latency. Neither
+profile in `profiles/` combines the two (`cut-through-reference` is
+cut-through).
+
 Packets keep their order: none leaves the pipeline before a packet that entered
 it earlier (in hardware the pipeline is in order; with a per-packet latency a
 short packet right behind a long one would otherwise overtake it). Copies of a
@@ -183,6 +190,11 @@ other fields the action's parameters. The profile sets:
 | `entry_lifetime_s` | an entry not refreshed for this long is removed; null: never |
 | `learning_path` | `data_plane`: installed with the frame; `control_plane`: `ControlPlaneDelay` later |
 
+A key that the P4 table holds already (the controller or the flow table
+installed it) is not learned and replaces no entry. `GetNEvictions()` and
+`GetNRejected()` of `GetCore()->GetLearningTable()` count the replaced entries
+and the digests not learned.
+
 A program swap empties the tables: the learning table forgets its entries and
 learns them again from the next frames.
 
@@ -213,10 +225,12 @@ must be set.
 
 A profile can be any JSON file with these fields. `queue_capacity` above 0
 sets the size of each output queue, as `QueueBufferSize` does; 0 means no
-queue: a frame for a busy port is dropped there (the guard above). The wire
-bytes come from each link's `Framing`; `preamble_bytes` only lets the switch
-warn about a link without framing. `fcs_check` describes the target: P4sim's
-frames carry no FCS, so it checks none.
+queue: a frame for a busy port is dropped there (the guard above). The
+pipeline core has no output queues: it ignores `queue_capacity`, as it
+ignores `QueueBufferSize`. The wire bytes come from each link's `Framing`;
+`preamble_bytes` only lets the switch warn about a link without framing.
+`fcs_check` describes the target: P4sim's frames carry no FCS, so it checks
+none.
 
 ## Validation
 
@@ -224,11 +238,11 @@ The suite `p4-latency`:
 
 - A1-A8: Model A's three terms within 0.01 ns of the vectors of the handoff spec.
 - C1-C9: the RTL scenarios, cycle for cycle (3 ports; C1 and C6 also with 4).
-- Model A end to end on a v1model switch at 10 Gbps, also with `SwitchRate`,
-  the features of a packet from BMv2's events, the order of the packets, the
-  first and last bit of a frame, `queue_capacity`, and the learning tables
-  (capacity from the profile or the P4 table, eviction, aging, both paths, a
-  program swap).
+- Model A end to end on a v1model switch at 10 Gbps, also with `SwitchRate`
+  (as is a fixed latency), the features of a packet from BMv2's events, the
+  order of the packets, the first and last bit of a frame, `queue_capacity`,
+  and the learning tables (capacity from the profile or the P4 table, eviction,
+  keys not learned, aging, both paths, a program swap).
 
 ## Known gaps
 

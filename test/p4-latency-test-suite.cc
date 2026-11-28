@@ -575,24 +575,32 @@ class PipelineOrderTestCase : public TestCase
  * Store-and-forward with SwitchRate: three 800-byte frames back to back, with
  * a pipeline that takes one packet per 10 us. A frame that waits for the
  * pipeline gets Model A and the egress delay after the wait (the MAC receive
- * delay passes during it), as PipelineDelay is added after the wait.
+ * delay passes during it), as PipelineDelay is added after the wait; with a
+ * fixed latency (p4src/latency/profile_fixed.json, 2 us), all of it.
  */
 class SwitchRateLatencyTestCase : public TestCase
 {
   public:
-    SwitchRateLatencyTestCase()
-        : TestCase("Store-and-forward with SwitchRate: the latency follows the wait")
+    /// \param fixed false: tofino-like; true: a fixed latency of 2 us
+    explicit SwitchRateLatencyTestCase(bool fixed)
+        : TestCase(std::string("Store-and-forward with SwitchRate: the latency follows the "
+                               "wait (") +
+                   (fixed ? "fixed latency" : "Model A") + ")"),
+          m_fixed(fixed)
     {
     }
 
   private:
+    bool m_fixed; ///< see the constructor
+
     void DoRun() override
     {
         const uint64_t RATE = 100000; // packets per second: one per 10 us
         Setup setup;
         setup.json = "latency/latency_v1model.json";
         setup.flowTable = "latency/flowtable.txt";
-        setup.profile = "tofino-like";
+        setup.profile =
+            m_fixed ? GetP4TestPath() + "/latency/profile_fixed.json" : std::string("tofino-like");
         setup.ports = 2;
         setup.rate = "10Gbps";
         setup.switchRate = RATE;
@@ -618,14 +626,20 @@ class SwitchRateLatencyTestCase : public TestCase
         Simulator::Run();
         Simulator::Destroy();
 
-        std::shared_ptr<const TargetProfile> profile = TargetProfile::Load("tofino-like");
-        IngressLatencyEstimate a =
-            profile->TofinoIngressLatencyNs(FRAME,
-                                            10e9,
-                                            {20, 8},
-                                            {Table("exact", 32), Table("lpm", 32)});
-        double macRxNs = profile->macRxDelay.meanNs;
-        double inPipelineNs = a.TotalNs() + profile->egressDelay.meanNs;
+        std::shared_ptr<const TargetProfile> profile = TargetProfile::Load(setup.profile);
+        double macRxNs = 0;
+        double inPipelineNs = profile->fixedLatency.GetNanoSeconds();
+        if (!m_fixed)
+        {
+            IngressLatencyEstimate a =
+                profile->TofinoIngressLatencyNs(FRAME,
+                                                10e9,
+                                                {20, 8},
+                                                {Table("exact", 32), Table("lpm", 32)});
+            macRxNs = profile->macRxDelay.meanNs;
+            inPipelineNs = a.TotalNs() + profile->egressDelay.meanNs;
+        }
+        NS_TEST_ASSERT_MSG_EQ((inPipelineNs > 0), true, "The profile has no latency");
         double wireNs = LinkFraming(LinkFraming::ETHERNET).GetWireBytes(FRAME) * 8 / 10.0;
         double serviceNs = 1e9 / RATE;
 
@@ -881,6 +895,8 @@ class LearningLimitsTestCase : public TestCase
         bool learnedAtOnce = false;
         std::vector<bool> heldAfterEviction;
         uint32_t afterEviction = 0;
+        uint64_t evictions = 0;
+        uint64_t rejected = 0;
         uint32_t afterAging1 = 0;
         uint32_t afterAging2 = 0;
         uint32_t bmv2Entries = 0;
@@ -889,6 +905,8 @@ class LearningLimitsTestCase : public TestCase
                             [&]() { learnedAtOnce = table->Lookup(key(source(1)), &params); });
         Simulator::Schedule(MilliSeconds(7), [&]() {
             afterEviction = table->GetNEntries();
+            evictions = table->GetNEvictions();
+            rejected = table->GetNRejected();
             for (int i = 1; i <= 5; i++)
             {
                 heldAfterEviction.push_back(table->Lookup(key(source(i)), &params));
@@ -913,8 +931,148 @@ class LearningLimitsTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ((heldAfterEviction == expected),
                               true,
                               "S2, refreshed least recently, should have been replaced");
+        NS_TEST_EXPECT_MSG_EQ(evictions, 1, "GetNEvictions()");
+        NS_TEST_EXPECT_MSG_EQ(rejected, 0, "GetNRejected()");
         NS_TEST_EXPECT_MSG_EQ(afterAging1, 2, "Entries aged out too early or too late");
         NS_TEST_EXPECT_MSG_EQ(afterAging2, 0, "Entries did not age out");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * One more source for a full learning table (data plane). Host 0 sends from
+ * S1, S2 (and S3), which fill the table, then from one more source:
+ * - a new key, with the profile's capacity of 2 below the 4 entries of the P4
+ *   table (p4src/cut_through/profile_capacity2.json): it replaces S1;
+ * - a key that the P4 table holds already (installed through the runtime API,
+ *   as a controller would): it is not learned and costs no entry, in a table
+ *   full at that capacity or with the P4 table full (profile_table_size.json,
+ *   4 entries: the static one and S1 to S3);
+ * - a new key at a capacity of 2 without eviction (profile_no_eviction.json):
+ *   it is not learned.
+ */
+class LearningFullTableTestCase : public TestCase
+{
+  public:
+    /// The profile, and the last source
+    enum class Mode
+    {
+        NEW_KEY,             ///< capacity 2; the last source is new
+        STATIC_KEY_CAPACITY, ///< capacity 2; the P4 table holds the last source
+        STATIC_KEY_P4_FULL,  ///< the P4 table's size; it holds the last source
+        NO_EVICTION,         ///< capacity 2, no eviction; the last source is new
+    };
+
+    explicit LearningFullTableTestCase(Mode mode)
+        : TestCase(Name(mode)),
+          m_mode(mode)
+    {
+    }
+
+  private:
+    Mode m_mode; ///< see Mode
+
+    /// The name of the test case
+    static std::string Name(Mode mode)
+    {
+        switch (mode)
+        {
+        case Mode::NEW_KEY:
+            return "Learning table: full at the profile's capacity, a new key replaces the oldest";
+        case Mode::STATIC_KEY_CAPACITY:
+            return "Learning table: a key the P4 table holds evicts nothing (full at capacity)";
+        case Mode::STATIC_KEY_P4_FULL:
+            return "Learning table: a key the P4 table holds evicts nothing (P4 table full)";
+        case Mode::NO_EVICTION:
+            return "Learning table: full without eviction, a new key is not learned";
+        }
+        return "";
+    }
+
+    void DoRun() override
+    {
+        const bool staticKey =
+            m_mode == Mode::STATIC_KEY_CAPACITY || m_mode == Mode::STATIC_KEY_P4_FULL;
+        std::string profile = "profile_capacity2.json";
+        if (m_mode == Mode::STATIC_KEY_P4_FULL)
+        {
+            profile = "profile_table_size.json";
+        }
+        else if (m_mode == Mode::NO_EVICTION)
+        {
+            profile = "profile_no_eviction.json";
+        }
+        Setup setup;
+        setup.json = "cut_through/l2_switch_v1model.json";
+        setup.flowTable = "cut_through/flowtable_3ports.txt";
+        setup.profile = GetP4TestPath() + "/cut_through/" + profile;
+        setup.learning = true;
+        Network net = Build(setup);
+        P4SwitchCore* core = net.sw->GetCore();
+        P4LearningTable* table = core->GetLearningTable();
+        NS_TEST_ASSERT_MSG_EQ((table != nullptr), true, "No learning table");
+
+        auto source = [](uint32_t i) {
+            std::ostringstream text;
+            text << "00:00:00:00:01:0" << i;
+            return Mac48Address(text.str().c_str());
+        };
+        auto key = [](Mac48Address mac) {
+            uint8_t bytes[6];
+            mac.CopyTo(bytes);
+            return std::string(reinterpret_cast<char*>(bytes), 6);
+        };
+        const uint32_t learned = (m_mode == Mode::STATIC_KEY_P4_FULL) ? 3 : 2;
+        const Mac48Address last = source(learned + 1);
+        if (staticKey)
+        {
+            // The controller sends the last source to port 2
+            std::vector<bm::MatchKeyParam> match = {
+                bm::MatchKeyParam(bm::MatchKeyParam::Type::EXACT, key(last))};
+            bm::ActionData data;
+            data.push_back_action_data(std::string("\x00\x02", 2).data(), 2);
+            bm::entry_handle_t handle;
+            NS_TEST_ASSERT_MSG_EQ(P4RuntimeApi(*core).AddFlowEntry("MyIngress.dmac",
+                                                                   match,
+                                                                   "MyIngress.forward",
+                                                                   std::move(data),
+                                                                   &handle),
+                                  0,
+                                  "The static entry");
+        }
+        for (uint32_t i = 1; i <= learned; i++)
+        {
+            Simulator::Schedule(MilliSeconds(i), &SendFrom, net.hosts[0], source(i), 60);
+        }
+        Simulator::Schedule(MilliSeconds(learned + 1), &SendFrom, net.hosts[0], last, 60);
+        Simulator::Stop(MilliSeconds(learned + 2));
+        Simulator::Run();
+
+        std::vector<std::string> params;
+        std::vector<bool> held;
+        for (uint32_t i = 1; i <= learned + 1; i++)
+        {
+            held.push_back(table->Lookup(key(source(i)), &params));
+        }
+        // A new key replaces S1, refreshed least recently; any other last key
+        // is not learned, and all of S1 ... stay
+        const bool replaces = m_mode == Mode::NEW_KEY;
+        std::vector<bool> expected(learned + 1, true);
+        (replaces ? expected.front() : expected.back()) = false;
+        NS_TEST_EXPECT_MSG_EQ((held == expected), true, "The entries the table holds");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEntries(), learned, "GetNEntries()");
+        const uint64_t evictions = replaces ? 1 : 0;
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEvictions(), evictions, "GetNEvictions()");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNRejected(), 1 - evictions, "GetNRejected()");
+        NS_TEST_EXPECT_MSG_EQ(P4RuntimeApi(*core).GetNumEntries("MyIngress.dmac"),
+                              static_cast<int>(learned) + (staticKey ? 1 : 0),
+                              "Entries in BMv2's table");
+        Simulator::Destroy();
     }
 
     void DoTeardown() override
@@ -1178,7 +1336,8 @@ static class P4LatencyTestSuite : public TestSuite
         AddTestCase(new ProgramFeaturesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new StoreAndForwardLatencyTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PipelineOrderTestCase(), P4SIM_TEST_QUICK);
-        AddTestCase(new SwitchRateLatencyTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new SwitchRateLatencyTestCase(false), P4SIM_TEST_QUICK);
+        AddTestCase(new SwitchRateLatencyTestCase(true), P4SIM_TEST_QUICK);
         AddTestCase(new QueueCapacityTestCase(), P4SIM_TEST_QUICK);
 
         // Model C, 3 ports unless stated: (port, destination, bytes, start cycle)
@@ -1239,6 +1398,13 @@ static class P4LatencyTestSuite : public TestSuite
 
         AddTestCase(new LearningLimitsTestCase(false), P4SIM_TEST_QUICK);
         AddTestCase(new LearningLimitsTestCase(true), P4SIM_TEST_QUICK);
+        for (auto mode : {LearningFullTableTestCase::Mode::NEW_KEY,
+                          LearningFullTableTestCase::Mode::STATIC_KEY_CAPACITY,
+                          LearningFullTableTestCase::Mode::STATIC_KEY_P4_FULL,
+                          LearningFullTableTestCase::Mode::NO_EVICTION})
+        {
+            AddTestCase(new LearningFullTableTestCase(mode), P4SIM_TEST_QUICK);
+        }
         AddTestCase(new ControlPlaneLearningTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new LearningSwapTestCase(), P4SIM_TEST_QUICK);
     }
