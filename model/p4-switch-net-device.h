@@ -139,8 +139,8 @@ class P4SwitchNetDevice : public NetDevice
      * The device must support SendFrom() and EUI-48 addresses, and this
      * switch device must already be added to the node. The frames the device
      * receives go to the P4 pipeline, and its PhyTxEnd and PhyTxDrop traces
-     * tell the P4 core that the port is free again. For a device without these
-     * traces (e.g. SimpleNetDevice), the port is free again one transmission
+     * tell the P4 core that the port is free again. For a device without a
+     * PhyTxEnd trace (e.g. SimpleNetDevice), the port is free again one transmission
      * time after the device has taken a frame, computed from the device's
      * "DataRate" (see GetPortDataRate()); without a data rate, at once.
      */
@@ -571,7 +571,7 @@ class P4SwitchNetDevice : public NetDevice
     /// m_bridgePorts[i] is the device of port i if it is a bridge port, else nullptr
     std::vector<Ptr<NetDevice>> m_bridgePorts;
 
-    /// m_bridgePortTxEnd[i]: bridge port i reports the end of each transmission
+    /// m_bridgePortTxEnd[i]: bridge port i reports the end of each transmission (PhyTxEnd)
     std::vector<bool> m_bridgePortTxEnd;
 
     /// The channels of the bridge ports (GetChannel() when port 0 is a bridge port)

@@ -1212,6 +1212,17 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
     // and, on a switched-Ethernet port, its serialisation time -- so we neither
     // recompute that time independently (which could drift) nor count a
     // dropped frame as sent.
+    //
+    // A bridge port's device reports the end of the transmission itself
+    // (PhyTxEnd or PhyTxDrop; one transmission time later if it has no
+    // PhyTxEnd), and PortTxComplete() then notifies the TM. Mark the port
+    // before the send: the device may report the end before SendNs3Packet()
+    // returns, e.g. a CSMA device on a detached link drops the frame at once.
+    const bool bridgePort = static_cast<bool>(m_switchNetDevice->GetBridgePort(outPort));
+    if (bridgePort)
+    {
+        m_tmFrameOnBridgePort.insert(outPort);
+    }
     Time txTime;
     bool sent = m_switchNetDevice->SendNs3Packet(ns_packet,
                                                  static_cast<int>(outPort),
@@ -1225,16 +1236,10 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
     // free the port now and account for the frame as dropped.
     if (!sent)
     {
+        m_tmFrameOnBridgePort.erase(outPort);
         ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
     }
-    else if (m_switchNetDevice->GetBridgePort(outPort))
-    {
-        // A bridge port's device reports the end of the transmission itself
-        // (PhyTxEnd, with its own framing and gap; or one transmission time
-        // later if it has no such trace): PortTxComplete() notifies the TM
-        m_tmFrameOnBridgePort.insert(outPort);
-    }
-    else
+    else if (!bridgePort)
     {
         ScheduleTmNotifyTxDone(outPort, txTime, TmTxOutcome::TRANSMITTED);
     }

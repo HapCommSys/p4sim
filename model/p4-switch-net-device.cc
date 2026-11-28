@@ -949,16 +949,17 @@ P4SwitchNetDevice::AddBridgePort(Ptr<NetDevice> bridgePort)
                                     bridgePort,
                                     true);
     // The end of each transmission frees the port for the P4 core, as
-    // PortTransmitEnd() does for a switched-Ethernet port.
-    bool connected = false;
-    for (const char* trace : {"PhyTxEnd", "PhyTxDrop"})
+    // PortTransmitEnd() does for a switched-Ethernet port: PhyTxEnd, and
+    // PhyTxDrop for a frame the device gives up. A device without PhyTxEnd is
+    // free again one transmission time after it has taken a frame (see
+    // SendOnBridgePort()), even if it has PhyTxDrop: that trace alone would
+    // leave the port busy after every frame the device sends.
+    auto txEnd = MakeCallback(&P4SwitchNetDevice::BridgePortTxEnd, this).Bind(port);
+    bool connected = bridgePort->TraceConnectWithoutContext("PhyTxEnd", txEnd);
+    if (connected)
     {
-        connected |= bridgePort->TraceConnectWithoutContext(
-            trace,
-            MakeCallback(&P4SwitchNetDevice::BridgePortTxEnd, this).Bind(port));
+        bridgePort->TraceConnectWithoutContext("PhyTxDrop", txEnd);
     }
-    // Without these traces the port is free again one transmission time after
-    // the device has taken a frame (see SendOnBridgePort()).
     m_bridgePortTxEnd.push_back(connected);
     if (!connected)
     {

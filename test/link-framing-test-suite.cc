@@ -12,8 +12,8 @@
  *   minimum frames at 100 Gbps, which give the well-known 148.8 million frames
  *   per second. Without framing (the default) a frame takes its own bytes only.
  * - Through a switch: a congested 1 Gbps port keeps the same gaps.
- * - The P4 point-to-point device has the same Framing attribute, and a switch
- *   counts it when it estimates the time of a frame on such a bridge port.
+ * - The P4 point-to-point device has the same Framing attribute: as a bridge
+ *   port of a switch, it reports the end of a frame after its wire bytes and gap.
  */
 
 #include "ns3/core-module.h"
