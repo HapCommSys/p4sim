@@ -28,7 +28,8 @@
  * - Learning: a table of 4 entries (the profile's capacity, or the P4 table's
  *   size) that replaces the oldest and ages entries after 300 s (data plane),
  *   the control-plane path with its delay, and a program swap, after which
- *   the table learns again.
+ *   the table learns again; it forgets the entries the control plane deletes,
+ *   clears or resets.
  */
 
 #include "ns3/core-module.h"
@@ -1398,6 +1399,140 @@ class LearningSwapTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * The control plane removes learned entries from BMv2's table: the learning
+ * table (cut-through reference: 4 entries, replace the oldest, data plane)
+ * forgets them, so they no longer count and their keys are learned again.
+ * Host 0 sends from S1 ... S4, which fill the table, then at 5 ms the runtime
+ * API (as P4Controller uses it):
+ * - clears the table, or resets the switch: then S4, known before, and S5 are
+ *   learned without an eviction;
+ * - deletes S2's entry: then S5 takes the free entry without an eviction, and
+ *   S2 is learned again and replaces S1.
+ */
+class LearningControlPlaneRemovalTestCase : public TestCase
+{
+  public:
+    /// What the control plane does
+    enum class Mode
+    {
+        CLEAR,  ///< ClearFlowTableEntries()
+        RESET,  ///< ResetState()
+        DELETE, ///< DeleteFlowEntry() of S2
+    };
+
+    explicit LearningControlPlaneRemovalTestCase(Mode mode)
+        : TestCase(std::string("Learning table: forgets what the control plane ") +
+                   (mode == Mode::CLEAR   ? "clears"
+                    : mode == Mode::RESET ? "resets"
+                                          : "deletes") +
+                   ", and learns it again"),
+          m_mode(mode)
+    {
+    }
+
+  private:
+    Mode m_mode; ///< see Mode
+
+    void DoRun() override
+    {
+        Setup setup;
+        setup.json = "cut_through/l2_switch_v1model.json";
+        setup.flowTable = "cut_through/flowtable_3ports.txt";
+        setup.profile = "cut-through-reference";
+        setup.learning = true;
+        Network net = Build(setup);
+        P4SwitchCore* core = net.sw->GetCore();
+        P4LearningTable* table = core->GetLearningTable();
+        NS_TEST_ASSERT_MSG_EQ((table != nullptr), true, "No learning table");
+
+        auto source = [](int i) {
+            std::ostringstream text;
+            text << "00:00:00:00:01:0" << i;
+            return Mac48Address(text.str().c_str());
+        };
+        auto key = [](Mac48Address mac) {
+            uint8_t bytes[6];
+            mac.CopyTo(bytes);
+            return std::string(reinterpret_cast<char*>(bytes), 6);
+        };
+        const std::string dmac = "MyIngress.dmac";
+        for (int i = 1; i <= 4; i++)
+        {
+            Simulator::Schedule(MilliSeconds(i), &SendFrom, net.hosts[0], source(i), 60);
+        }
+        uint32_t beforeRemoval = 0;
+        uint32_t afterRemoval = 0;
+        int removed = -1;
+        Simulator::Schedule(MilliSeconds(5), [&]() {
+            beforeRemoval = table->GetNEntries();
+            P4RuntimeApi api(*core);
+            if (m_mode == Mode::CLEAR)
+            {
+                removed = api.ClearFlowTableEntries(dmac, false);
+            }
+            else if (m_mode == Mode::RESET)
+            {
+                removed = api.ResetState();
+            }
+            else
+            {
+                bm::MatchTable::Entry entry;
+                std::vector<bm::MatchKeyParam> match = {
+                    bm::MatchKeyParam(bm::MatchKeyParam::Type::EXACT, key(source(2)))};
+                if (api.GetEntryFromKey(dmac, match, &entry) == 0)
+                {
+                    removed = api.DeleteFlowEntry(dmac, entry.handle);
+                }
+            }
+            afterRemoval = table->GetNEntries();
+        });
+        const bool deleteOne = m_mode == Mode::DELETE;
+        // Cleared: a known key, then a new one; one deleted: a new key, then the deleted one
+        Simulator::Schedule(MilliSeconds(6),
+                            &SendFrom,
+                            net.hosts[0],
+                            source(deleteOne ? 5 : 4),
+                            60);
+        Simulator::Schedule(MilliSeconds(7),
+                            &SendFrom,
+                            net.hosts[0],
+                            source(deleteOne ? 2 : 5),
+                            60);
+        Simulator::Stop(MilliSeconds(8));
+        Simulator::Run();
+
+        std::vector<std::string> params;
+        std::vector<bool> held;
+        for (int i = 1; i <= 5; i++)
+        {
+            held.push_back(table->Lookup(key(source(i)), &params));
+        }
+        const std::vector<bool> expected = deleteOne
+                                               ? std::vector<bool>{false, true, true, true, true}
+                                               : std::vector<bool>{false, false, false, true, true};
+        const uint32_t expectedAfterRemoval = deleteOne ? 3 : 0;
+        const uint32_t expectedEntries = deleteOne ? 4 : 2;
+        const uint64_t expectedEvictions = deleteOne ? 1 : 0;
+        NS_TEST_EXPECT_MSG_EQ(beforeRemoval, 4, "S1 ... S4 were not learned");
+        NS_TEST_EXPECT_MSG_EQ(removed, 0, "The runtime API call failed");
+        NS_TEST_EXPECT_MSG_EQ(afterRemoval, expectedAfterRemoval, "Entries after the removal");
+        NS_TEST_EXPECT_MSG_EQ((held == expected), true, "The entries the table holds");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEntries(), expectedEntries, "GetNEntries()");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEvictions(), expectedEvictions, "GetNEvictions()");
+        NS_TEST_EXPECT_MSG_EQ(P4RuntimeApi(*core).GetNumEntries(dmac),
+                              static_cast<int>(expectedEntries),
+                              "Entries in BMv2's table");
+        Simulator::Destroy();
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * A profile's queue_capacity sets the size of the output queues: hosts 0 and
  * 2 each send 20 frames to host 1 at once, so port 1 queues them. With
  * queue_capacity 2 (p4src/latency/profile_queue2.json, no latency) the switch
@@ -1813,5 +1948,11 @@ static class P4LatencyTestSuite : public TestSuite
         }
         AddTestCase(new ControlPlaneLearningTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new LearningSwapTestCase(), P4SIM_TEST_QUICK);
+        for (auto mode : {LearningControlPlaneRemovalTestCase::Mode::CLEAR,
+                          LearningControlPlaneRemovalTestCase::Mode::RESET,
+                          LearningControlPlaneRemovalTestCase::Mode::DELETE})
+        {
+            AddTestCase(new LearningControlPlaneRemovalTestCase(mode), P4SIM_TEST_QUICK);
+        }
     }
 } g_p4LatencyTestSuite;

@@ -170,6 +170,33 @@ P4LearningTable::Forget()
 }
 
 void
+P4LearningTable::OnEntryDeleted(const std::string& table, bm::entry_handle_t handle)
+{
+    if (table != m_config.table)
+    {
+        return;
+    }
+    for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+    {
+        if (it->second.handle == handle)
+        {
+            Simulator::Cancel(it->second.expiry);
+            m_entries.erase(it);
+            return;
+        }
+    }
+}
+
+void
+P4LearningTable::OnTableCleared(const std::string& table)
+{
+    if (table == m_config.table)
+    {
+        Forget();
+    }
+}
+
+void
 P4LearningTable::StartAging(const std::string& key, Entry& entry)
 {
     Simulator::Cancel(entry.expiry);
@@ -198,12 +225,13 @@ P4LearningTable::Remove(const std::string& key)
         return;
     }
     Simulator::Cancel(it->second.expiry);
-    P4RuntimeApi api(m_core);
-    if (api.DeleteFlowEntry(m_config.table, it->second.handle) != 0)
+    bm::entry_handle_t handle = it->second.handle;
+    // Forget it first: the switch reports the deletion back (OnEntryDeleted())
+    m_entries.erase(it);
+    if (P4RuntimeApi(m_core).DeleteFlowEntry(m_config.table, handle) != 0)
     {
         NS_LOG_WARN("Cannot remove a learned entry from " << m_config.table);
     }
-    m_entries.erase(it);
 }
 
 uint32_t

@@ -198,7 +198,10 @@ installed it) is not learned and replaces no entry. `GetNEvictions()` and
 and the digests not learned.
 
 A program swap empties the tables: the learning table forgets its entries and
-learns them again from the next frames.
+learns them again from the next frames. So does the control plane (runtime API,
+runtime CLI, `P4Controller`): a learned entry it deletes, or all of them when it
+clears the table or resets the switch, no longer counts, and its key is learned
+again.
 
 The tofino-like profile learns through the control plane and gives no delay:
 no value for Tofino was found (the handoff spec cites Harkous et al. for
@@ -264,7 +267,7 @@ The suite `p4-latency`:
   and the pipeline core), the bytes
   that each kind of port puts on the wire, and the learning tables (capacity
   from the profile or the P4 table, eviction, keys not learned, aging, both
-  paths, a program swap).
+  paths, a program swap, entries the control plane removes).
 
 ## Known gaps
 

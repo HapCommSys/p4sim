@@ -525,6 +525,44 @@ P4SwitchCore::swap_configs()
     return bm::RuntimeInterface::SUCCESS;
 }
 
+bm::MatchErrorCode
+P4SwitchCore::mt_delete_entry(bm::cxt_id_t cxt_id,
+                              const std::string& table_name,
+                              bm::entry_handle_t handle)
+{
+    bm::MatchErrorCode rc = bm::SwitchWContexts::mt_delete_entry(cxt_id, table_name, handle);
+    if (rc == bm::MatchErrorCode::SUCCESS && cxt_id == 0 && m_learningTable)
+    {
+        m_learningTable->OnEntryDeleted(table_name, handle);
+    }
+    return rc;
+}
+
+bm::MatchErrorCode
+P4SwitchCore::mt_clear_entries(bm::cxt_id_t cxt_id,
+                               const std::string& table_name,
+                               bool reset_default_entry)
+{
+    bm::MatchErrorCode rc =
+        bm::SwitchWContexts::mt_clear_entries(cxt_id, table_name, reset_default_entry);
+    if (rc == bm::MatchErrorCode::SUCCESS && cxt_id == 0 && m_learningTable)
+    {
+        m_learningTable->OnTableCleared(table_name);
+    }
+    return rc;
+}
+
+bm::RuntimeInterface::ErrorCode
+P4SwitchCore::reset_state()
+{
+    bm::RuntimeInterface::ErrorCode rc = bm::SwitchWContexts::reset_state();
+    if (m_learningTable)
+    {
+        m_learningTable->Forget(); // BMv2 emptied every table
+    }
+    return rc;
+}
+
 // The counter and meter calls of the runtime API, as in BMv2's psa_switch: a
 // name of a Counter or Meter extern reaches the extern; any other name goes
 // to BMv2's counter and meter arrays. The extern is looked up in its own

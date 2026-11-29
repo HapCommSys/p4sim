@@ -370,6 +370,25 @@ class P4SwitchCore : public bm::Switch
      */
     bm::RuntimeInterface::ErrorCode swap_configs() override;
 
+    // === Table entries of the runtime API (runtime CLI, P4RuntimeApi, P4Controller) ===
+    // The learning table (SetLearningTable()) follows what the control plane
+    // removes from its table, so that it does not keep entries BMv2 no longer has.
+
+    /// @brief Delete an entry (runtime API); the learning table forgets it if it learned it
+    bm::MatchErrorCode mt_delete_entry(bm::cxt_id_t cxt_id,
+                                       const std::string& table_name,
+                                       bm::entry_handle_t handle) override;
+
+    /// @brief Remove all entries of a table (runtime API); the learning table
+    ///        of that table forgets its entries
+    bm::MatchErrorCode mt_clear_entries(bm::cxt_id_t cxt_id,
+                                        const std::string& table_name,
+                                        bool reset_default_entry) override;
+
+    /// @brief Reset the state of the switch (runtime API): its tables are empty
+    ///        afterwards, so the learning table forgets its entries
+    bm::RuntimeInterface::ErrorCode reset_state() override;
+
     // === Counters and meters of the runtime API (runtime CLI, P4RuntimeApi) ===
     // A PSA or PNA program declares Counter and Meter as externs, which keep
     // their own arrays (utils/psa_externs). As in BMv2's psa_switch, these calls
