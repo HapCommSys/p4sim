@@ -8,7 +8,9 @@
 #                    download.opensuse.org)
 #   BMv2 1.15.8      built from source and installed in /usr/local, where P4sim
 #                    finds its headers and Thrift service libraries: shared
-#                    libraries and the targets simple_switch and psa_switch
+#                    libraries and the targets simple_switch and psa_switch,
+#                    with patches/bmv2-log-level-check.patch (faster when the
+#                    BMv2 log is off)
 #   ns-3 + P4sim     the ns-3 modules P4sim needs, with P4sim's tests and
 #                    examples (no netanim, so p4-ipv4-animation is not built)
 #
@@ -35,7 +37,9 @@ JOBS=${JOBS:-$(nproc)}
 BMV2_REBUILD=${BMV2_REBUILD:-0}
 LOGDIR=${LOGDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/p4sim-install}
 BMV2_VERSION=1.15.8
-BMV2_RECIPE="shared-only,simple_switch+psa_switch"   # a change rebuilds BMv2
+# How BMv2 is built (log-level-check: patches/bmv2-log-level-check.patch); a
+# change rebuilds a BMv2 that install.sh built
+BMV2_RECIPE="shared-only,simple_switch+psa_switch,log-level-check"
 BMV2_SRC=""                                          # a new private directory per build
 BMV2_STAMP=/usr/local/share/p4sim/bmv2.stamp
 # The Python that gets BMv2's Python modules and python3-thrift: the system's,
@@ -208,6 +212,9 @@ bmv2_note() {
     else
         step "bmv2: using the BMv2 in /usr/local: $(/usr/local/bin/simple_switch --version)"
         echo "(BMV2_REBUILD=1 replaces it with BMv2 $BMV2_VERSION)"
+        grep -qs 'should_log(spdlog::level::debug)' /usr/local/include/bm/bm_sim/logger.h \
+            || echo "Note: this BMv2 lacks patches/bmv2-log-level-check.patch, so simulations" \
+                    "run slower (doc/performance.md); BMV2_REBUILD=1 installs one with it."
     fi
 }
 
@@ -220,9 +227,11 @@ bmv2_fetch() {
 }
 
 bmv2_prepare() {
-    step "bmv2: autogen, configure (shared libraries only)"
+    step "bmv2: patch, autogen, configure (shared libraries only)"
     [ -d "$BMV2_SRC/.git" ] || bmv2_fetch
     cd "$BMV2_SRC"
+    # the log macros check the log level before they build their message
+    git apply "$P4SIM/patches/bmv2-log-level-check.patch"
     ./autogen.sh > /dev/null
     ./configure -q --with-thrift --disable-static --disable-dependency-tracking \
         CC="ccache gcc" CXX="ccache g++" CFLAGS="-O2 -g0" CXXFLAGS="-O2 -g0"
