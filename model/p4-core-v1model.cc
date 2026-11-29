@@ -532,6 +532,14 @@ void
 P4CoreV1model::PortTxComplete(uint32_t port)
 {
     NS_LOG_FUNCTION(this << port);
+    if (m_tmFrameOnBridgePort.erase(port) > 0)
+    {
+        // The bridge port has sent the TM's frame (see TmTransmit()). Notify the
+        // TM in an event of its own: the device calls this from its end of
+        // transmission, and the TM sends the port's next frame at once.
+        ScheduleTmNotifyTxDone(port, Time(0), TmTxOutcome::TRANSMITTED);
+        return;
+    }
     CheckPendingSwap(); // a frame left the port, or the device refused it
 
     auto& pstate = m_portTxState[port];
@@ -1201,8 +1209,20 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
 
     // Serialisation time is set by the port's channel (the PHY), not by the TM.
     // SendNs3Packet() reports whether the frame was actually handed to the wire
-    // and, if so, its serialisation time -- so we neither recompute that time
-    // independently (which could drift) nor count a dropped frame as sent.
+    // and, on a switched-Ethernet port, its serialisation time -- so we neither
+    // recompute that time independently (which could drift) nor count a
+    // dropped frame as sent.
+    //
+    // A bridge port's device reports the end of the transmission itself
+    // (PhyTxEnd or PhyTxDrop; one transmission time later if it has no
+    // PhyTxEnd), and PortTxComplete() then notifies the TM. Mark the port
+    // before the send: the device may report the end before SendNs3Packet()
+    // returns, e.g. a CSMA device on a detached link drops the frame at once.
+    const bool bridgePort = static_cast<bool>(m_switchNetDevice->GetBridgePort(outPort));
+    if (bridgePort)
+    {
+        m_tmFrameOnBridgePort.insert(outPort);
+    }
     Time txTime;
     bool sent = m_switchNetDevice->SendNs3Packet(ns_packet,
                                                  static_cast<int>(outPort),
@@ -1214,13 +1234,14 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
     // sender is then free to send the next frame (the channel allows this while
     // the frame is still propagating).  On failure (channel busy / bad port),
     // free the port now and account for the frame as dropped.
-    if (sent)
+    if (!sent)
+    {
+        m_tmFrameOnBridgePort.erase(outPort);
+        ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
+    }
+    else if (!bridgePort)
     {
         ScheduleTmNotifyTxDone(outPort, txTime, TmTxOutcome::TRANSMITTED);
-    }
-    else
-    {
-        ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
     }
 }
 

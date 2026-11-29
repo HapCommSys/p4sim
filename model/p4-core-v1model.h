@@ -28,6 +28,7 @@
 
 #include <bm/bm_sim/counters.h>
 #include <unordered_map>
+#include <unordered_set>
 
 #define SSWITCH_VIRTUAL_QUEUE_NUM_V1MODEL 8
 
@@ -258,6 +259,10 @@ class P4CoreV1model : public P4SwitchCore
     /// is in flight per port in completion-driven egress, so at most one entry
     /// per port.  Cancelled in the destructor before m_trafficManager->Dispose().
     std::unordered_map<uint32_t, EventId> m_pendingTxDone;
+
+    /// Bridge ports that are sending a frame of the TM: their device reports
+    /// the end through PortTxComplete(), which then notifies the TM
+    std::unordered_set<uint32_t> m_tmFrameOnBridgePort;
 }; // class P4CoreV1model
 
 } // namespace ns3

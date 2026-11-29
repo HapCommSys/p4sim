@@ -139,8 +139,8 @@ class P4SwitchNetDevice : public NetDevice
      * The device must support SendFrom() and EUI-48 addresses, and this
      * switch device must already be added to the node. The frames the device
      * receives go to the P4 pipeline, and its PhyTxEnd and PhyTxDrop traces
-     * tell the P4 core that the port is free again. For a device without these
-     * traces (e.g. SimpleNetDevice), the port is free again one transmission
+     * tell the P4 core that the port is free again. For a device without a
+     * PhyTxEnd trace (e.g. SimpleNetDevice), the port is free again one transmission
      * time after the device has taken a frame, computed from the device's
      * "DataRate" (see GetPortDataRate()); without a data rate, at once.
      */
@@ -226,8 +226,11 @@ class P4SwitchNetDevice : public NetDevice
      * Transmission timing is computed from the channel's DataRate.
      *
      * \param [out] txTime  if non-null, set to the frame's serialisation time
-     *                      when the frame was accepted onto the channel (left
-     *                      unchanged when the frame was dropped).
+     *                      when the channel of a switched-Ethernet port accepted
+     *                      the frame. Left unchanged when the frame was dropped,
+     *                      and on a bridge port: its device reports the end of
+     *                      the transmission through the port-TX-done callback
+     *                      (see AddBridgePort() and SetPortTxDoneCallback()).
      * \return true if the frame was handed to the channel; false if it was
      *         dropped (null packet, drop port, invalid port, a frame shorter
      *         than an Ethernet header, or channel busy).
@@ -490,10 +493,12 @@ class P4SwitchNetDevice : public NetDevice
                            PacketType packetType);
 
     /**
-     * \brief Send \p frame, a full Ethernet frame, on bridge port \p port.
+     * \brief Send \p frame, a full Ethernet frame, on bridge port \p port. The
+     *        port-TX-done callback runs when the port is free again (see
+     *        AddBridgePort()).
      * \return true if the device accepted it.
      */
-    bool SendOnBridgePort(uint32_t port, Ptr<Packet> frame, Time* txTime);
+    bool SendOnBridgePort(uint32_t port, Ptr<Packet> frame);
 
     /// Bridge port \p port has sent (PhyTxEnd) or given up (PhyTxDrop) a frame
     void BridgePortTxEnd(uint32_t port, Ptr<const Packet> packet);
@@ -566,7 +571,7 @@ class P4SwitchNetDevice : public NetDevice
     /// m_bridgePorts[i] is the device of port i if it is a bridge port, else nullptr
     std::vector<Ptr<NetDevice>> m_bridgePorts;
 
-    /// m_bridgePortTxEnd[i]: bridge port i reports the end of each transmission
+    /// m_bridgePortTxEnd[i]: bridge port i reports the end of each transmission (PhyTxEnd)
     std::vector<bool> m_bridgePortTxEnd;
 
     /// The channels of the bridge ports (GetChannel() when port 0 is a bridge port)

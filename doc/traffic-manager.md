@@ -57,7 +57,13 @@ rates. The v1model core uses this mode.
 **Completion-driven egress.** With `EgressCompletionDriven=true`, as set by the
 core, the TM hands a frame to the `TransmitCallback` and waits. The core runs
 the egress pipeline, sends the frame, and reports the outcome with
-`NotifyEgressTxComplete(outPort, outcome)`; only then does the TM count the
+`NotifyEgressTxComplete(outPort, outcome)` when the port is free again: on a
+switched-Ethernet port when its channel has serialised the frame, on a bridge
+port when its device reports the end of the transmission (`PhyTxEnd`, or
+`PhyTxDrop` for a frame it gives up; one transmission time after it took the
+frame if it has no `PhyTxEnd`). The P4 point-to-point device reports the end
+after the frame's wire bytes and its gap; a CSMA device before its gap, so the
+next frame waits out the gap in the device. Only then does the TM count the
 frame and serve the next one of that port:
 
 - `TRANSMITTED`: the frame is on the wire (`totalTransmitted`,

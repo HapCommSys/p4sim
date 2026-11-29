@@ -868,7 +868,7 @@ P4SwitchNetDevice::SendNs3Packet(Ptr<Packet> packetOut,
     // The P4 pipeline delivers a full Ethernet frame.
     if (m_bridgePorts[outPort])
     {
-        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut, txTime);
+        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut);
     }
     // Transmit it directly onto the channel.
     return TransmitOn(static_cast<uint32_t>(outPort), packetOut, txTime);
@@ -949,16 +949,17 @@ P4SwitchNetDevice::AddBridgePort(Ptr<NetDevice> bridgePort)
                                     bridgePort,
                                     true);
     // The end of each transmission frees the port for the P4 core, as
-    // PortTransmitEnd() does for a switched-Ethernet port.
-    bool connected = false;
-    for (const char* trace : {"PhyTxEnd", "PhyTxDrop"})
+    // PortTransmitEnd() does for a switched-Ethernet port: PhyTxEnd, and
+    // PhyTxDrop for a frame the device gives up. A device without PhyTxEnd is
+    // free again one transmission time after it has taken a frame (see
+    // SendOnBridgePort()), even if it has PhyTxDrop: that trace alone would
+    // leave the port busy after every frame the device sends.
+    auto txEnd = MakeCallback(&P4SwitchNetDevice::BridgePortTxEnd, this).Bind(port);
+    bool connected = bridgePort->TraceConnectWithoutContext("PhyTxEnd", txEnd);
+    if (connected)
     {
-        connected |= bridgePort->TraceConnectWithoutContext(
-            trace,
-            MakeCallback(&P4SwitchNetDevice::BridgePortTxEnd, this).Bind(port));
+        bridgePort->TraceConnectWithoutContext("PhyTxDrop", txEnd);
     }
-    // Without these traces the port is free again one transmission time after
-    // the device has taken a frame (see SendOnBridgePort()).
     m_bridgePortTxEnd.push_back(connected);
     if (!connected)
     {
@@ -1073,7 +1074,7 @@ P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
 }
 
 bool
-P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame, Time* txTime)
+P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame)
 {
     // The port device adds its own header, so hand it the frame's addresses
     // and EtherType without the Ethernet header. Every frame here has one:
@@ -1089,19 +1090,6 @@ P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame, Time* txTi
         NS_LOG_WARN("SendOnBridgePort: port " << port << " did not take the frame, dropping");
         m_macTxDropTrace(frame);
         return false;
-    }
-    if (txTime)
-    {
-        // With the port's framing, if its device has one (the P4 point-to-point
-        // device; ns-3's CSMA device adds its FCS and gap itself)
-        P4SIM_ENUM_VALUE(LinkFraming::Type) framing;
-        LinkFraming::Type type = LinkFraming::NONE;
-        if (m_bridgePorts[port]->GetAttributeFailSafe("Framing", framing))
-        {
-            type = static_cast<LinkFraming::Type>(framing.Get());
-        }
-        *txTime = GetPortDataRate(port).CalculateBytesTxTime(
-            LinkFraming(type).GetWireBytes(frame->GetSize()));
     }
     if (!m_bridgePortTxEnd[port])
     {
@@ -1478,7 +1466,7 @@ P4SwitchNetDevice::SendFrom(Ptr<Packet> packet,
         m_snifferTrace(frame);
         if (m_bridgePorts[i])
         {
-            SendOnBridgePort(static_cast<uint32_t>(i), frame, nullptr);
+            SendOnBridgePort(static_cast<uint32_t>(i), frame);
         }
         else
         {

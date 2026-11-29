@@ -140,8 +140,8 @@ the nominal one, on copper and fibre alike.
 
 The P4 point-to-point device (`CustomP2PNetDevice`, installed by
 `P4PointToPointHelper`) has the same `Framing` attribute; set it on both ends of
-the link. A P4 switch also uses it to estimate when a frame on such a bridge port
-has been sent:
+the link. A P4 switch frees such a bridge port when the device has sent the
+frame, with its framing:
 
 ```cpp
 p2p.SetDeviceAttribute("Framing", StringValue("Ethernet"));
