@@ -137,7 +137,9 @@ class P4SwitchNetDevice : public NetDevice
      * Attach() and AddBridgePort() calls.
      *
      * The device must support SendFrom() and EUI-48 addresses, and this
-     * switch device must already be added to the node. The frames the device
+     * switch device must already be added to the node (see CheckBridgePort();
+     * a SwitchedEthernetHostDevice cannot be one: connect the switch to its
+     * channel with Attach()). The frames the device
      * receives go to the P4 pipeline, and its PhyTxEnd and PhyTxDrop traces
      * tell the P4 core that the port is free again. For a device without a
      * PhyTxEnd trace (e.g. SimpleNetDevice), the port is free again one transmission
@@ -145,6 +147,14 @@ class P4SwitchNetDevice : public NetDevice
      * "DataRate" (see GetPortDataRate()); without a data rate, at once.
      */
     void AddBridgePort(Ptr<NetDevice> bridgePort);
+
+    /**
+     * \brief Whether \p device can be a bridge port (AddBridgePort() ends the
+     *        simulation with the message otherwise)
+     * \param device the device
+     * \return why it cannot be one; empty if it can
+     */
+    static std::string CheckBridgePort(Ptr<NetDevice> device);
 
     // -----------------------------------------------------------------------
     // Ingress from channel (called directly by SwitchedEthernetChannel)

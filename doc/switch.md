@@ -13,7 +13,9 @@ full-duplex `SwitchedEthernetChannel`. A switch can also have bridge ports
 - **`SwitchedEthernetHostDevice`** (on each host) is a plain Ethernet NIC. It adds
   the Ethernet header, puts the frames on the channel one at a time from its
   transmit queue, and passes received payloads up to the IP stack.
-  `SwitchedEthernetHelper` creates it.
+  `SwitchedEthernetHelper` creates it. It cannot be a bridge port of a switch
+  (`AddBridgePort()` refuses it): a switch connects to a `SwitchedEthernetChannel`
+  with `Attach()`.
 
 `SwitchedEthernetHelper::Install(sw, hosts)` creates, for each host, a channel
 (the switch at one end, the host at the other) and the host's device, and returns
