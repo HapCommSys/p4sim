@@ -10,7 +10,9 @@
 #include <cmath>
 #include <fstream>
 #include <json/json.h>
+#include <limits>
 #include <sstream>
+#include <stdexcept>
 
 namespace ns3
 {
@@ -19,6 +21,13 @@ NS_LOG_COMPONENT_DEFINE("TargetProfile");
 
 namespace
 {
+
+/// A profile that cannot be read; TargetProfile::Read() returns its message
+class ProfileError : public std::runtime_error
+{
+  public:
+    using std::runtime_error::runtime_error;
+};
 
 /// Reads the fields of one JSON object and names the profile in its errors
 class ProfileReader
@@ -31,7 +40,7 @@ class ProfileReader
 
     [[noreturn]] void Fail(const std::string& what) const
     {
-        NS_FATAL_ERROR("Target profile " << m_path << ": " << what);
+        throw ProfileError("Target profile " + m_path + ": " + what);
     }
 
     /// \return whether \p key holds a value (missing and null do not)
@@ -51,10 +60,26 @@ class ProfileReader
 
     uint32_t Count(const Json::Value& object, const char* key) const
     {
-        double value = Number(object, key);
-        if (value < 0 || value != std::floor(value))
+        return CountValue(Number(object, key), std::string("\"") + key + "\"");
+    }
+
+    /// \return \p value, a number in a list that \p what names, as a count
+    uint32_t CountElement(const Json::Value& value, const std::string& what) const
+    {
+        if (!value.isNumeric())
         {
-            Fail(std::string("\"") + key + "\" must be a whole number of 0 or more");
+            Fail(what + " must hold numbers");
+        }
+        return CountValue(value.asDouble(), "each of " + what);
+    }
+
+    /// \return \p value as a count; a value that does not fit is an error, not truncated
+    uint32_t CountValue(double value, const std::string& what) const
+    {
+        const uint32_t max = std::numeric_limits<uint32_t>::max();
+        if (value < 0 || value > max || value != std::floor(value))
+        {
+            Fail(what + " must be a whole number from 0 to " + std::to_string(max));
         }
         return static_cast<uint32_t>(value);
     }
@@ -119,6 +144,36 @@ TargetProfile::Load(const std::string& nameOrPath)
     {
         path = GetP4SimDir() + "/profiles/" + nameOrPath + ".json";
     }
+    std::string error;
+    std::shared_ptr<const TargetProfile> profile = Read(path, &error);
+    if (!profile)
+    {
+        NS_FATAL_ERROR(error);
+    }
+    return profile;
+}
+
+std::shared_ptr<const TargetProfile>
+TargetProfile::Read(const std::string& path, std::string* error)
+{
+    try
+    {
+        return Parse(path);
+    }
+    catch (const ProfileError& e)
+    {
+        *error = e.what();
+    }
+    catch (const Json::Exception& e)
+    {
+        *error = "Target profile " + path + ": " + e.what();
+    }
+    return nullptr;
+}
+
+std::shared_ptr<const TargetProfile>
+TargetProfile::Parse(const std::string& path)
+{
     ProfileReader reader(path);
     std::ifstream file(path);
     if (!file)
@@ -197,7 +252,7 @@ TargetProfile::Load(const std::string& nameOrPath)
         v.keysPerTableMax = reader.Count(validity, "keys_per_table_max");
         for (const Json::Value& bits : validity["key_bits"])
         {
-            v.keyBits.push_back(bits.asUInt());
+            v.keyBits.push_back(reader.CountElement(bits, "\"key_bits\""));
         }
         for (const Json::Value& type : validity["match_types"])
         {

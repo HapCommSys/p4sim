@@ -224,7 +224,10 @@ must be set.
 | `learning_path`, `control_plane_update_delay_ns` | `control_plane`, null | `data_plane` |
 | `fcs_check` | true (assumed, not verified) | false |
 
-A profile can be any JSON file with these fields. `queue_capacity` above 0
+A profile can be any JSON file with these fields. The fields that count (bytes,
+entries, whole nanoseconds) take whole numbers from 0 to 4294967295; a value
+outside that range, a fraction or a missing field ends the simulation with a
+message that names the field. `queue_capacity` above 0
 sets the size of each output queue, as `QueueBufferSize` does; 0 means no
 queue: a frame for a busy port is dropped there (the guard above). The
 pipeline core has no output queues, so a `queue_capacity` above 0 changes

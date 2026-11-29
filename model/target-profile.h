@@ -135,6 +135,16 @@ class TargetProfile
     static std::shared_ptr<const TargetProfile> Load(const std::string& nameOrPath);
 
     /**
+     * \brief Read a profile file as Load() does, but return the problem instead
+     * of ending the simulation
+     * \param path the file
+     * \param[out] error why it cannot be read: a missing or invalid field, or a
+     *        number that does not fit its field
+     * \return the profile, or nullptr if it cannot be read
+     */
+    static std::shared_ptr<const TargetProfile> Read(const std::string& path, std::string* error);
+
+    /**
      * \brief Model A: the mean latency of the Tofino ingress pipeline (T1 to T2:
      * ingress parser, control and deparser) for one packet
      *
@@ -190,6 +200,9 @@ class TargetProfile
     bool fcsCheck{false};
 
   private:
+    /// \return the profile in \p path; throws if it cannot be read (see Read())
+    static std::shared_ptr<const TargetProfile> Parse(const std::string& path);
+
     /// \return the coefficients for \p portSpeedBps, or the nearest set with a warning
     const FrancoCoefficients& SelectFranco(double portSpeedBps,
                                            std::vector<std::string>* warnings) const;

@@ -386,6 +386,93 @@ class ModelAWarningsTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * A whole number in a profile that does not fit its field (above 2^32 - 1,
+ * negative or a fraction) is an error that names the field, not a value that
+ * wraps or is cut: TargetProfile::Read(), which Load() ends the simulation with
+ */
+class ProfileNumbersTestCase : public TestCase
+{
+  public:
+    ProfileNumbersTestCase()
+        : TestCase("Target profile: a number that does not fit its field is an error")
+    {
+    }
+
+  private:
+    /**
+     * Read \p text as a profile file
+     * \param[out] profile the profile, or nullptr
+     * \return the error; "" if the profile was read
+     */
+    std::string ReadText(const std::string& text, std::shared_ptr<const TargetProfile>* profile)
+    {
+        const std::string path = CreateTempDirFilename("profile.json");
+        std::ofstream(path) << text;
+        std::string error;
+        *profile = TargetProfile::Read(path, &error);
+        return error;
+    }
+
+    /// \return the error of a valid fixed-latency profile with \p fields added
+    std::string ReadWith(const std::string& fields,
+                         std::shared_ptr<const TargetProfile>* profile = nullptr)
+    {
+        const std::string valid = R"({"name": "t", "forwarding_mode": "store_and_forward",
+            "ingress_latency_model": "fixed", "fixed_latency_ns": 0,
+            "preamble_bytes": 8, "ipg_bytes": 12)";
+        std::shared_ptr<const TargetProfile> read;
+        std::string error = ReadText(valid + fields + "}", &read);
+        if (profile)
+        {
+            *profile = read;
+        }
+        return error;
+    }
+
+    void DoRun() override
+    {
+        std::shared_ptr<const TargetProfile> profile;
+        NS_TEST_EXPECT_MSG_EQ(ReadWith(R"(, "clock_period_ns": 4294967295)", &profile),
+                              "",
+                              "The largest value");
+        NS_TEST_ASSERT_MSG_EQ((profile != nullptr), true, "The profile was not read");
+        NS_TEST_EXPECT_MSG_EQ(profile->clockPeriod, NanoSeconds(4294967295), "clock_period_ns");
+
+        // 5e9 ns would wrap to 705032704 ns in 32 bits
+        const std::vector<std::string> fields = {R"("clock_period_ns": 5e9)",
+                                                 R"("queue_capacity": 4294967296)",
+                                                 R"("egress_guard_ns": -1)",
+                                                 R"("table_capacity": 2.5)"};
+        for (const std::string& field : fields)
+        {
+            const std::string name = field.substr(0, field.find(':'));
+            std::string error = ReadWith(", " + field, &profile);
+            NS_TEST_EXPECT_MSG_EQ((profile == nullptr), true, field << " was read");
+            NS_TEST_EXPECT_MSG_NE(error.find(name + " must be a whole number from 0 to 4294967295"),
+                                  std::string::npos,
+                                  field << ": " << error);
+        }
+
+        // The key widths of Model A's validity range: 8.5 would be cut to 8
+        std::ifstream file(GetP4SimDir() + "/profiles/tofino-like.json");
+        std::stringstream tofino;
+        tofino << file.rdbuf();
+        const std::string keyBits = R"("key_bits": [8, 16, 32])";
+        const size_t at = tofino.str().find(keyBits);
+        NS_TEST_ASSERT_MSG_NE(at, std::string::npos, "tofino-like.json has no " << keyBits);
+        NS_TEST_EXPECT_MSG_EQ(ReadText(tofino.str(), &profile), "", "tofino-like");
+        std::string text = tofino.str();
+        text.replace(at, keyBits.size(), R"("key_bits": [8.5, 16, 32])");
+        std::string error = ReadText(text, &profile);
+        NS_TEST_EXPECT_MSG_EQ((profile == nullptr), true, "key_bits 8.5 was read");
+        NS_TEST_EXPECT_MSG_NE(error.find("each of \"key_bits\" must be a whole number"),
+                              std::string::npos,
+                              "key_bits 8.5: " << error);
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The latency features of a program from its BMv2 JSON, and per packet from
  * BMv2's events: an IPv4/UDP frame through p4src/latency passes three parse
  * states (14, 20, 8 bytes), matches route and source and misses port_filter
@@ -1565,6 +1652,7 @@ static class P4LatencyTestSuite : public TestSuite
             AddTestCase(new ModelAVectorTestCase(vector), P4SIM_TEST_QUICK);
         }
         AddTestCase(new ModelAWarningsTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new ProfileNumbersTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new ProgramFeaturesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new StoreAndForwardLatencyTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PipelineOrderTestCase(), P4SIM_TEST_QUICK);
