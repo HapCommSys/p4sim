@@ -23,9 +23,14 @@
 #include "p4-switch-net-device.h"
 
 #include "ns3/boolean.h"
+#include "ns3/csma-channel.h"
+#include "ns3/csma-net-device.h"
+#include "ns3/custom-p2p-net-device.h"
 #include "ns3/enum.h"
 #include "ns3/ethernet-header.h"
+#include "ns3/ethernet-trailer.h"
 #include "ns3/link-framing.h"
+#include "ns3/llc-snap-header.h"
 #include "ns3/log.h"
 #include "ns3/node.h"
 #include "ns3/p4-bridge-channel.h"
@@ -35,6 +40,7 @@
 #include "ns3/p4-nic-pna.h"
 #include "ns3/p4sim-ns3-compat.h"
 #include "ns3/packet.h"
+#include "ns3/simple-net-device.h"
 #include "ns3/simulator.h"
 #include "ns3/string.h"
 #include "ns3/switched-ethernet-channel.h"
@@ -1032,6 +1038,52 @@ P4SwitchNetDevice::GetPortDataRate(uint32_t n) const
     return DataRate(0);
 }
 
+uint32_t
+P4SwitchNetDevice::GetPortWireBytes(uint32_t n, uint32_t frameBytes) const
+{
+    if (n < m_portChannels.size() && m_portChannels[n])
+    {
+        return LinkFraming(m_portChannels[n]->GetFraming()).GetWireBytes(frameBytes);
+    }
+    Ptr<NetDevice> device = GetBridgePort(n);
+    if (Ptr<CustomP2PNetDevice> p2p = DynamicCast<CustomP2PNetDevice>(device))
+    {
+        return LinkFraming(p2p->GetFraming()).GetWireBytes(frameBytes);
+    }
+    if (Ptr<CsmaNetDevice> csma = DynamicCast<CsmaNetDevice>(device))
+    {
+        // As CsmaNetDevice::AddHeader(): an LLC/SNAP header in LLC mode, a frame
+        // of at least 60 bytes (a payload of at least 46), and the FCS trailer
+        const uint32_t minFrameBytes = 60;
+        const uint32_t llcBytes = (csma->GetEncapsulationMode() == CsmaNetDevice::LLC)
+                                      ? LlcSnapHeader().GetSerializedSize()
+                                      : 0;
+        return std::max(frameBytes + llcBytes, minFrameBytes) +
+               EthernetTrailer().GetSerializedSize();
+    }
+    if (DynamicCast<SimpleNetDevice>(device))
+    {
+        // SimpleNetDevice adds no header: it times the payload it was given
+        const uint32_t headerBytes = EthernetHeader(false).GetSerializedSize();
+        return frameBytes > headerBytes ? frameBytes - headerBytes : 0;
+    }
+    return frameBytes;
+}
+
+Time
+P4SwitchNetDevice::GetPortChannelHold(uint32_t n) const
+{
+    // CsmaChannel::TransmitEnd(): the channel propagates the frame for its
+    // Delay, and a CSMA device that finds it busy backs off
+    Ptr<NetDevice> device = GetBridgePort(n);
+    if (!device)
+    {
+        return Time(0);
+    }
+    Ptr<CsmaChannel> csma = DynamicCast<CsmaChannel>(device->GetChannel());
+    return csma ? csma->GetDelay() : Time(0);
+}
+
 void
 P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
                                      Ptr<const Packet> packet,
@@ -1064,12 +1116,15 @@ P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
     eth.SetLengthType(protocol);
     frame->AddHeader(eth);
 
-    // Its first bit arrived its time on the wire earlier; a port device
-    // without a data rate (SimpleNetDevice by default) delivers it at once
+    // Its first bit arrived its time on the wire earlier, with what the port's
+    // device puts around it; a port device without a data rate
+    // (SimpleNetDevice by default) delivers it at once
     Time lastBit = Simulator::Now();
     DataRate rate = GetPortDataRate(inPort);
     Time firstBit =
-        rate.GetBitRate() > 0 ? lastBit - rate.CalculateBytesTxTime(frame->GetSize()) : lastBit;
+        rate.GetBitRate() > 0
+            ? lastBit - rate.CalculateBytesTxTime(GetPortWireBytes(inPort, frame->GetSize()))
+            : lastBit;
     HandleArrival(frame, inPort, protocol, dst48, firstBit, lastBit);
 }
 

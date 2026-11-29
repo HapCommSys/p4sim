@@ -272,6 +272,30 @@ class P4SwitchNetDevice : public NetDevice
      *         channel (CSMA). 0 if unknown.
      */
     DataRate GetPortDataRate(uint32_t n) const;
+
+    /**
+     * \param n the port
+     * \param frameBytes the size of a frame: Ethernet header and payload, no FCS
+     * \return The bytes from which the device of port \p n computes the time
+     *         the frame takes on the wire (without the gap after it):
+     *         - a switched-Ethernet port or a P4 point-to-point device: the
+     *           frame with the link's Framing (preamble, padding, FCS);
+     *         - a CSMA device: the frame padded to 60 bytes (with an LLC/SNAP
+     *           header in LLC mode) and its FCS, without a preamble;
+     *         - a SimpleNetDevice: the payload, without the Ethernet header;
+     *         - another device: \p frameBytes.
+     */
+    uint32_t GetPortWireBytes(uint32_t n, uint32_t frameBytes) const;
+
+    /**
+     * \param n the port
+     * \return How long the channel of port \p n stays busy after the last bit
+     *         of a frame, so that the port's device starts no frame before: the
+     *         Delay of a CSMA channel, which is busy until the frame has
+     *         reached every device; 0 for other ports.
+     */
+    Time GetPortChannelHold(uint32_t n) const;
+
     /** \return Device-slot ID for port \p n in its channel, or UNIT32_MAX if invalid. */
     uint32_t GetPortDeviceId(uint32_t n) const;
 

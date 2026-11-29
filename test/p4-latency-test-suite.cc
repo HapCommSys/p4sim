@@ -15,6 +15,10 @@
  *   first and last bit of each frame; a short frame does not overtake a long
  *   one in the pipeline; with SwitchRate, the latency follows the wait for the
  *   pipeline; a profile's queue_capacity sizes the output queues.
+ * - The bytes each kind of port puts on the wire around a frame; with
+ *   queue_capacity 0, a CSMA bridge port is busy for its frame, FCS and the
+ *   channel's delay (v1model and the pipeline core), and the first bit of a
+ *   frame it receives.
  * - C1-C9: the zero-buffer cut-through switch of the cut-through-reference
  *   profile, in the 3-port configuration (C1 and C6 also with 4 ports), cycle
  *   for cycle as the RTL simulation of the handoff spec: fixed latency from the
@@ -27,15 +31,19 @@
  */
 
 #include "ns3/core-module.h"
+#include "ns3/csma-module.h"
 #include "ns3/eth-net-device.h"
 #include "ns3/format-utils.h"
 #include "ns3/link-framing.h"
 #include "ns3/network-module.h"
 #include "ns3/p4-latency-features.h"
+#include "ns3/p4-p2p-helper.h"
 #include "ns3/p4-runtime-api.h"
 #include "ns3/p4-switch-core.h"
 #include "ns3/p4-switch-net-device.h"
 #include "ns3/p4sim-ns3-compat.h"
+#include "ns3/simple-channel.h"
+#include "ns3/simple-net-device.h"
 #include "ns3/switched-ethernet-channel.h"
 #include "ns3/target-profile.h"
 #include "ns3/test.h"
@@ -251,6 +259,35 @@ RecordFrame(std::vector<Received>* frames,
     {
         frames->push_back(
             {port, Simulator::Now(), frame->GetSize(), eth.GetSource(), eth.GetDestination()});
+    }
+}
+
+/// Count a frame
+void
+CountFrame(uint32_t* count, Ptr<const Packet>)
+{
+    (*count)++;
+}
+
+/// Record when a device starts to send a frame
+void
+RecordTxBegin(Time* at, Ptr<const Packet>)
+{
+    *at = Simulator::Now();
+}
+
+/// Record the first and last bit of a frame that arrives on port \p port
+void
+RecordArrivalOnPort(std::vector<std::pair<Time, Time>>* arrivals,
+                    uint32_t port,
+                    Ptr<const Packet>,
+                    uint32_t inPort,
+                    Time firstBit,
+                    Time lastBit)
+{
+    if (inPort == port)
+    {
+        arrivals->push_back({firstBit, lastBit});
     }
 }
 
@@ -1276,6 +1313,201 @@ class QueueCapacityTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * GetPortWireBytes(): the bytes from which each kind of port times a frame of
+ * 30 and of 800 bytes: a switched-Ethernet link with and without Ethernet
+ * framing, a CSMA device in DIX and in LLC mode, a P4 point-to-point device
+ * with and without Ethernet framing, and a SimpleNetDevice.
+ */
+class PortWireBytesTestCase : public TestCase
+{
+  public:
+    PortWireBytesTestCase()
+        : TestCase("GetPortWireBytes: what each kind of port puts on the wire around a frame")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<Node> other = CreateObject<Node>();
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        switchNode->AddDevice(sw);
+        for (LinkFraming::Type framing : {LinkFraming::ETHERNET, LinkFraming::NONE})
+        {
+            Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+            channel->SetAttribute("Framing", P4SIM_ENUM_VALUE(LinkFraming::Type)(framing));
+            sw->Attach(channel);
+        }
+        for (const char* mode : {"Dix", "Llc"})
+        {
+            CsmaHelper csma;
+            csma.SetDeviceAttribute("EncapsulationMode", StringValue(mode));
+            sw->AddBridgePort(csma.Install(NodeContainer(switchNode, other)).Get(0));
+        }
+        for (const char* framing : {"Ethernet", "None"})
+        {
+            P4PointToPointHelper p2p;
+            p2p.SetDeviceAttribute("Framing", StringValue(framing));
+            sw->AddBridgePort(p2p.Install(switchNode, other).Get(0));
+        }
+        Ptr<SimpleNetDevice> simple = CreateObject<SimpleNetDevice>();
+        simple->SetAddress(Mac48Address::Allocate());
+        simple->SetChannel(CreateObject<SimpleChannel>());
+        switchNode->AddDevice(simple);
+        sw->AddBridgePort(simple);
+
+        // Per port: its kind, the bytes of a 30-byte and of an 800-byte frame
+        const std::vector<std::tuple<std::string, uint32_t, uint32_t>> expected = {
+            {"switched Ethernet, Ethernet framing (preamble, 60-byte minimum, FCS)", 72, 812},
+            {"switched Ethernet without framing", 30, 800},
+            {"CSMA, DIX (60-byte minimum, FCS)", 64, 804},
+            {"CSMA, LLC (LLC/SNAP header, 60-byte minimum, FCS)", 64, 812},
+            {"P4 point-to-point, Ethernet framing", 72, 812},
+            {"P4 point-to-point without framing", 30, 800},
+            {"SimpleNetDevice (the payload)", 16, 786},
+        };
+        NS_TEST_ASSERT_MSG_EQ(sw->GetNPorts(), expected.size(), "Number of ports");
+        for (uint32_t port = 0; port < expected.size(); port++)
+        {
+            const auto& [kind, shortBytes, longBytes] = expected[port];
+            NS_TEST_EXPECT_MSG_EQ(sw->GetPortWireBytes(port, 30),
+                                  shortBytes,
+                                  kind << ", 30-byte frame");
+            NS_TEST_EXPECT_MSG_EQ(sw->GetPortWireBytes(port, 800),
+                                  longBytes,
+                                  kind << ", 800-byte frame");
+        }
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * A port without a queue (queue_capacity 0, p4src/latency/profile_queue0.json,
+ * no latency) is busy for the bytes its device puts on the wire. Port 1 is a
+ * 100 Mbps CSMA bridge port: an 800-byte frame takes 804 bytes there (with its
+ * FCS), 64.32 us, and the port then needs the profile's 12-byte gap, 0.96 us,
+ * and the channel's \p delay, during which the channel is busy with the frame.
+ * Hosts 0 and 2, on 10 Gbps switched-Ethernet links, each send such a frame to
+ * port 1, host 2 \p gap after host 0: the second frame is dropped if it would
+ * start on port 1 before 65.28 us, or 74.32 us with a delay of 10 us (counting
+ * the 800 bytes of the frame alone, 64.96 us; without the delay, 65.28 us).
+ * Then the CSMA host sends an 800-byte frame to the switch: its first bit
+ * arrives \p delay after the host started it, 804 bytes before its last.
+ * On v1model and on the pipeline core, which has no output queues.
+ */
+class BridgePortNoQueueTestCase : public TestCase
+{
+  public:
+    BridgePortNoQueueTestCase(uint32_t arch, Time delay, Time gap, bool dropped)
+        : TestCase(Name(arch, delay, gap, dropped)),
+          m_arch(arch),
+          m_delay(delay),
+          m_gap(gap),
+          m_dropped(dropped)
+    {
+    }
+
+  private:
+    static std::string Name(uint32_t arch, Time delay, Time gap, bool dropped)
+    {
+        std::ostringstream name;
+        name << (arch == P4SWITCH_ARCH_V1MODEL ? "v1model" : "pipeline core")
+             << ", queue_capacity 0: a CSMA bridge port with a channel delay of "
+             << delay.As(Time::US) << " is busy for a frame, its FCS and the delay (a frame "
+             << gap.As(Time::US) << " after the previous one is " << (dropped ? "dropped" : "sent")
+             << ")";
+        return name.str();
+    }
+
+    void DoRun() override
+    {
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute("P4SwitchArch", UintegerValue(m_arch));
+        sw->SetAttribute("JsonPath",
+                         StringValue(GetP4TestPath() + "/latency/latency_v1model.json"));
+        sw->SetAttribute("FlowTablePath", StringValue(GetP4TestPath() + "/latency/flowtable.txt"));
+        sw->SetAttribute("TargetProfile",
+                         StringValue(GetP4TestPath() + "/latency/profile_queue0.json"));
+        switchNode->AddDevice(sw);
+
+        std::vector<Ptr<SwitchedEthernetHostDevice>> hosts(3);
+        Ptr<NetDevice> csmaHost;
+        for (uint32_t port = 0; port < 3; port++)
+        {
+            Ptr<Node> node = CreateObject<Node>();
+            if (port == 1)
+            {
+                CsmaHelper csma;
+                csma.SetChannelAttribute("DataRate", StringValue("100Mbps"));
+                csma.SetChannelAttribute("Delay", TimeValue(m_delay));
+                NetDeviceContainer devices = csma.Install(NodeContainer(switchNode, node));
+                sw->AddBridgePort(devices.Get(0));
+                csmaHost = devices.Get(1);
+                csmaHost->SetAddress(HostMac(1));
+                continue;
+            }
+            Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+            channel->SetAttribute("DataRate", DataRateValue(DataRate("10Gbps")));
+            channel->SetAttribute("Delay", TimeValue(Seconds(0)));
+            channel->SetAttribute("Framing",
+                                  P4SIM_ENUM_VALUE(LinkFraming::Type)(LinkFraming::ETHERNET));
+            sw->Attach(channel);
+            hosts[port] = CreateObject<SwitchedEthernetHostDevice>();
+            hosts[port]->SetAddress(HostMac(port));
+            node->AddDevice(hosts[port]);
+            hosts[port]->Attach(channel);
+        }
+        uint32_t received = 0;
+        csmaHost->TraceConnectWithoutContext("MacRx", MakeBoundCallback(&CountFrame, &received));
+        Time hostTxBegin;
+        csmaHost->TraceConnectWithoutContext("PhyTxBegin",
+                                             MakeBoundCallback(&RecordTxBegin, &hostTxBegin));
+        std::vector<std::pair<Time, Time>> arrivals;
+        sw->TraceConnectWithoutContext("FrameArrival",
+                                       MakeBoundCallback(&RecordArrivalOnPort, &arrivals, 1u));
+        sw->Initialize();
+
+        Simulator::Schedule(MilliSeconds(1), &SendUdp, hosts[0], 800);
+        Simulator::Schedule(MilliSeconds(1) + m_gap, &SendUdp, hosts[2], 800);
+        // 786 bytes of payload: an 800-byte frame with its Ethernet header
+        Simulator::Schedule(MilliSeconds(2), [csmaHost]() {
+            csmaHost->Send(Create<Packet>(786), HostMac(0), ETHERTYPE);
+        });
+        Simulator::Stop(MilliSeconds(3));
+        Simulator::Run();
+
+        const uint32_t expectedFrames = m_dropped ? 1 : 2;
+        const uint64_t expectedDrops = m_dropped ? 1 : 0;
+        NS_TEST_EXPECT_MSG_EQ(received, expectedFrames, "Frames the CSMA host received");
+        NS_TEST_EXPECT_MSG_EQ(sw->GetCore()->GetEgressBusyDrops(),
+                              expectedDrops,
+                              "Frames dropped at the busy CSMA port");
+        NS_TEST_ASSERT_MSG_EQ(arrivals.size(), 1, "Frames that arrived on the CSMA port");
+        NS_TEST_EXPECT_MSG_EQ(arrivals[0].first,
+                              hostTxBegin + m_delay,
+                              "First bit of the CSMA host's frame");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    uint32_t m_arch; ///< P4SwitchArch
+    Time m_delay;    ///< the Delay of the CSMA channel
+    Time m_gap;      ///< from host 0's frame to host 2's
+    bool m_dropped;  ///< whether host 2's frame is dropped
+};
+
+/**
+ * \ingroup p4sim-tests
  * The latency models of the target profiles
  */
 static class P4LatencyTestSuite : public TestSuite
@@ -1339,6 +1571,25 @@ static class P4LatencyTestSuite : public TestSuite
         AddTestCase(new SwitchRateLatencyTestCase(false), P4SIM_TEST_QUICK);
         AddTestCase(new SwitchRateLatencyTestCase(true), P4SIM_TEST_QUICK);
         AddTestCase(new QueueCapacityTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PortWireBytesTestCase(), P4SIM_TEST_QUICK);
+        for (uint32_t arch : {P4SWITCH_ARCH_V1MODEL, P4SWITCH_ARCH_PIPELINE})
+        {
+            // No delay: busy until 65.28 us; 64.96 us with the frame's bytes alone
+            for (auto [gap, dropped] : {std::pair{65100, true}, std::pair{65500, false}})
+            {
+                AddTestCase(new BridgePortNoQueueTestCase(arch, Time(0), NanoSeconds(gap), dropped),
+                            P4SIM_TEST_QUICK);
+            }
+            // A delay of 10 us: busy until 74.32 us; 65.28 us without the delay
+            for (auto [gap, dropped] : {std::pair{74200, true}, std::pair{74500, false}})
+            {
+                AddTestCase(new BridgePortNoQueueTestCase(arch,
+                                                          MicroSeconds(10),
+                                                          NanoSeconds(gap),
+                                                          dropped),
+                            P4SIM_TEST_QUICK);
+            }
+        }
 
         // Model C, 3 ports unless stated: (port, destination, bytes, start cycle)
         // -> (egress port, source, preamble, destination MAC, first idle cycle)

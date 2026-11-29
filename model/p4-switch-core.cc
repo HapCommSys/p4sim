@@ -1036,15 +1036,14 @@ P4SwitchCore::ReserveEgress(uint32_t port, Time start, uint32_t frameBytes)
     {
         return true; // not a port of this switch: the device drops the frame
     }
-    // The frame occupies the port from its first to its last bit on the wire
-    uint32_t wireBytes = frameBytes;
-    Ptr<SwitchedEthernetChannel> channel = m_switchNetDevice->GetPortChannel(port);
-    if (channel)
-    {
-        wireBytes = LinkFraming(channel->GetFraming()).GetWireBytes(frameBytes);
-    }
-    // ...and then needs to be idle for the guard time (and at least the gap)
-    Time idle = std::max(profile.egressGuard, rate.CalculateBytesTxTime(profile.ipgBytes));
+    // The frame occupies the port from its first to its last bit on the wire,
+    // with what the port's link or device puts around it
+    uint32_t wireBytes = m_switchNetDevice->GetPortWireBytes(port, frameBytes);
+    // ...and then needs to be idle for the guard time, at least the gap, and
+    // at least as long as its channel stays busy with the frame (CSMA)
+    Time idle = std::max({profile.egressGuard,
+                          rate.CalculateBytesTxTime(profile.ipgBytes),
+                          m_switchNetDevice->GetPortChannelHold(port)});
     auto previous = m_egressFrameEnd.find(port);
     if (previous != m_egressFrameEnd.end() && start < previous->second + idle)
     {
