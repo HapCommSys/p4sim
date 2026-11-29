@@ -97,13 +97,17 @@ def main():
     parser.add_argument("--ns3", default="./ns3", help="the ns3 script (default ./ns3)")
     parser.add_argument("--csv", help="also write every run to this CSV file")
     parser.add_argument("--timeout", type=int, default=3600)
+    parser.add_argument("--extra", default="",
+                        help="more arguments for every run, e.g. "
+                             "--extra=--ns3::P4SwitchNetDevice::FlowTableLoader=Cli")
     args = parser.parse_args()
     if args.quick:
         args.repeat, args.packets, args.k, args.fattree_packets = 1, 10000, [4], 200
 
     # The repetitions take turns, so that a change of the load on the machine
     # affects all configurations alike
-    configs = list(configurations(args))
+    configs = [(name, f"{arguments} {args.extra}".strip())
+               for name, arguments in configurations(args)]
     results = {name: [] for name, _ in configs}
     exits = {name: [] for name, _ in configs}
     runs = []

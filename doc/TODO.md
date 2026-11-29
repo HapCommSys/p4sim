@@ -59,7 +59,7 @@ line (bridge ports only, the old timing model) and gets no more changes.
 
 - **PSA and PNA.**
   - PNA has no Thrift service of its own (BMv2's `pna_nic` has one, for the
-    time commands of `pna_nic_CLI`); its `FlowTablePath` runs in `bm_CLI`.
+    time commands of `pna_nic_CLI`); its `FlowTablePath` holds `bm_CLI` commands.
   - PSA and PNA give no digest records: BMv2's `psa_switch` and `pna_nic` do
     not pass digests on either.
   - PNA has no `recirculate()` and no `mirror_packet()`, as `pna_nic` has
@@ -75,8 +75,9 @@ line (bridge ports only, the old timing model) and gets no more changes.
     compile the rest for BMv2: p4c 1.2.5.17 leaves a PSA `DirectCounter` out of
     the JSON and stops on a `DirectMeter`; p4c 1.2.5.17 and 1.2.5.19 stop with a
     compiler bug on a PNA `Counter` (`PNA_CounterType_t`). Report these to p4c.
-    The flow-table file of a PNA switch (`bm_CLI`) does not know the meter
-    externs; `P4RuntimeApi` and `P4Controller` do.
+    The flow-table file of a PNA switch (`bm_CLI` commands, also in the
+    process) does not know the meter externs; `P4RuntimeApi` and `P4Controller`
+    do.
 - **The pipeline core** (`P4SwitchArch` 3) ignores `mcast_grp`, clones,
   resubmit and recirculation: a v1model program that floods (L2 learning, for
   example) sends nothing. It warns on stderr, once per switch for each of them.
@@ -132,12 +133,12 @@ the run time in the default build.
   but `BmLogLevel` `debug` and `trace` then log nothing. Proposal: upstream, check
   the level in the macros (`should_log()`); until then, patch BMv2's `logger.h`
   where `install.sh` and the `Dockerfile` build BMv2.
-- **Flow tables through the Python CLI.** Each switch starts BMv2's
-  `simple_switch_CLI` to load its `FlowTablePath`: about 85 ms plus 0.2 ms per
-  entry. A fat tree with k=16 (320 switches, 3075 entries each) takes 228 s to
-  start and 26 s for its traffic. Proposal: parse the CLI's table commands in
-  P4sim and apply them with `P4RuntimeApi`, in the process; keep the CLI for the
-  commands it does not know.
+- **Flow-table commands that only the CLI runs.** The flow table runs in the
+  process (`P4FlowTableLoader`), but a file with another command (action
+  profiles and indirect tables, `table_modify`, `table_delete`,
+  `counter_reset`, `mc_node_update`, the PRE commands of PNA, ...) still starts
+  the Python CLI for the whole file, at about 85 ms per switch. Add them to the
+  loader, with cases in `p4-flow-table-loader`, when a flow table needs them.
 - **Fields and objects looked up by name per packet.** The v1model core calls
   `phv->get_field("standard_metadata...")` about ten times per packet, and
   `get_pipeline("ingress")` and the like: 3 to 4 %, and cache misses in large
@@ -146,8 +147,9 @@ the run time in the default build.
   same, but from k=4 to k=8 the cycles per hop double (77,000 to 151,000), as the
   state of 80 BMv2 switches no longer fits in the caches. Fewer allocations and
   lookups per packet (above) help here too.
-- **File descriptors.** Each switch keeps 8 open; with the usual soft limit of
-  1024, about 120 switches fit, and k=16 stops with "Too many open files".
+- **File descriptors.** Each switch keeps 3 open, 8 once a runtime CLI has run
+  on it (its Thrift server); with the usual soft limit of 1024, about 330
+  switches fit (120 with the CLI): k=16 runs, k=20 (500 switches) would not.
   Proposal: raise the soft limit to the hard limit when the first switch starts,
   and say so in the error otherwise.
 - **`ConvertToBmPacket()`** allocates and copies each frame twice (1 to 2 %).

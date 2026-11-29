@@ -68,14 +68,33 @@ packets. The pipeline core sends a frame to its port after the pipeline (and
   frames that arrive meanwhile wait and use the new program. On PNA it does not
   wait for the frames in the output queues ([TODO.md](TODO.md)).
 
-The flow-table file (`FlowTablePath`) runs in `simple_switch_CLI` (v1model and
-the pipeline core), `psa_switch_CLI` (PSA) or `bm_CLI` (PNA). On v1model and PSA,
-besides the table commands, it can use `mirroring_add`, `mirroring_add_mc`,
-`set_queue_depth` and `set_queue_rate`, and on v1model `mirroring_delete`: BMv2 1.15.8's
-`psa_switch_CLI` stops at `mirroring_delete`, as at any failed mirroring command,
-and skips the rest of the file. P4sim prints the commands that fail, with the file
-and the line; a flow-table file that cannot be opened ends the simulation. Empty
-lines and lines that start with `#` are skipped.
+The flow-table file (`FlowTablePath`) holds commands of `simple_switch_CLI`
+(v1model and the pipeline core), `psa_switch_CLI` (PSA) or `bm_CLI` (PNA). On
+v1model and PSA, besides the table commands, it can use `mirroring_add`,
+`mirroring_add_mc`, `set_queue_depth` and `set_queue_rate`, and on v1model
+`mirroring_delete`: BMv2 1.15.8's `psa_switch_CLI` stops at `mirroring_delete`, as
+at any failed mirroring command, and skips the rest of the file. P4sim prints the
+commands that fail, with the file and the line; a flow-table file that cannot be
+opened ends the simulation. Empty lines and lines that start with `#` are skipped.
+
+With `FlowTableLoader` `Auto` (the default), P4sim runs these commands in the
+process (`P4FlowTableLoader`), as the CLI would: the same names (also unique
+suffixes such as `ipv4_lpm` for `MyIngress.ipv4_lpm`), the same values (decimal,
+`0x` hex, IPv4, IPv6 and MAC addresses by field width, `lpm` `value/length`,
+`ternary` `value&&&mask`, `range` `low->high`, the priority last for ternary and
+range tables), the same BMv2 calls in the same order (so `mc_node_create` gives
+the handles that later `mc_node_associate` lines use) and the same error
+messages. It runs `table_add`, `table_set_default`, `table_set_timeout`,
+`mc_mgrp_create`, `mc_node_create`, `mc_node_associate`, `mc_set_lag_membership`,
+`meter_set_rates`, `meter_array_set_rates`, `counter_write`, `register_write` and
+the mirroring and queue commands above. A file with any other command, or with
+a value at which the CLI itself would stop (an IPv4 byte above 255, for
+example), runs in the CLI as a whole, with a warning on stderr that names the
+command. `Cli` always runs the CLI, a Python program per switch: about 85 ms per
+switch and 0.2 ms per entry, against 3 µs per entry in the process
+([performance.md](performance.md)). Only the CLI starts the Thrift server of a
+switch (`ThriftPort`, `P4SwitchCore::IsThriftServerStarted()`): to connect a
+runtime CLI of your own, set `FlowTableLoader` to `Cli`.
 
 ## Time and random numbers in the P4 program
 
