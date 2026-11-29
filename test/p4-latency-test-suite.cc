@@ -7,9 +7,10 @@
  *   the coefficients of profiles/tofino-like.json: each term within 0.01 ns of
  *   the vectors of the handoff spec, which the formula gives. Inputs outside
  *   the model's range give warnings.
- * - The latency features of a program: its parse states and tables from the
- *   BMv2 JSON, and per packet the parse states it passed and the tables it
- *   matched, from BMv2's pipeline events (p4src/latency).
+ * - The latency features of a program: its parse states (also into a header
+ *   union stack) and tables from the BMv2 JSON, and per packet the parse states
+ *   it passed and the tables it matched, from BMv2's pipeline events
+ *   (p4src/latency). A number that does not fit its profile field is an error.
  * - Store-and-forward with the tofino-like profile: a frame leaves the switch
  *   MAC receive + Model A + egress after its last bit; the switch reports the
  *   first and last bit of each frame; a short frame does not overtake a long
@@ -567,6 +568,71 @@ class ProgramFeaturesTestCase : public TestCase
             (features.missedTables == std::vector<std::string>{"MyIngress.port_filter"}),
             true,
             "Tables that missed");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * A parse state that extracts into a header union stack
+ * (p4src/latency/union_stack_v1model.p4), which p4c writes as [stack, member]:
+ * the features name the stack and the member, us[0].h1 and us[1].h2 form one
+ * state visit of 3 bytes, and a switch with the tofino-like profile (which
+ * reads the features) runs the program
+ */
+class UnionStackFeaturesTestCase : public TestCase
+{
+  public:
+    UnionStackFeaturesTestCase()
+        : TestCase("Latency features of a program that extracts into a header union stack")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        P4LatencyFeatures program;
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(
+            program.LoadFile(GetP4TestPath() + "/latency/union_stack_v1model.json", &error),
+            true,
+            error);
+        std::vector<std::string> extracts;
+        for (const P4LatencyFeatures::ParseState& state : program.GetParseStates())
+        {
+            if (state.name == "parse_us")
+            {
+                extracts = state.extracts;
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ((extracts == std::vector<std::string>{"us.h1", "us.h2"}),
+                              true,
+                              "What parse_us extracts");
+        // Header IDs in the JSON: ethernet 2, us[0].h1 3, us[1].h2 6
+        NS_TEST_EXPECT_MSG_EQ(
+            (program.GetStateBytes("parser", {2, 3, 6}) == std::vector<uint32_t>{14, 3}),
+            true,
+            "Header bytes per parse state");
+
+        Setup setup;
+        setup.json = "latency/union_stack_v1model.json";
+        setup.flowTable = "latency/union_stack_flowtable.txt";
+        setup.profile = "tofino-like";
+        setup.ports = 2;
+        setup.rate = "10Gbps";
+        Network net = Build(setup);
+        std::vector<Received> frames;
+        RecordAll(net, &frames);
+        Simulator::Schedule(MilliSeconds(1), &SendFrame, net.hosts[0], HostMac(1), 100);
+        Simulator::Stop(MilliSeconds(2));
+        Simulator::Run();
+        Simulator::Destroy();
+        NS_TEST_ASSERT_MSG_EQ(frames.size(), 1, "Frames that left the switch");
+        NS_TEST_EXPECT_MSG_EQ(frames[0].port, 1, "Port of the frame");
     }
 
     void DoTeardown() override
@@ -1654,6 +1720,7 @@ static class P4LatencyTestSuite : public TestSuite
         AddTestCase(new ModelAWarningsTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new ProfileNumbersTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new ProgramFeaturesTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new UnionStackFeaturesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new StoreAndForwardLatencyTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PipelineOrderTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new SwitchRateLatencyTestCase(false), P4SIM_TEST_QUICK);

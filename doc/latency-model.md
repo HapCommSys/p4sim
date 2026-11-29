@@ -97,7 +97,8 @@ How P4sim gets the inputs, and where the paper leaves a choice:
   1 ns at 10G).
 - **Parse states** come from BMv2's pipeline events (`EventObserverRegistry`):
   the headers that the ingress parser extracted, grouped into the states of the
-  program (consecutive headers of one state are one visit). The first state is
+  program (consecutive headers of one state are one visit, also in header stacks
+  and header union stacks). The first state is
   in the baseline b ("the influence of extracting the Ethernet header is
   considered to be our baseline"). d counts once per state: the paper prints it
   without brackets, but its Table 9 and Fig. 6(b) define it per state, and only
