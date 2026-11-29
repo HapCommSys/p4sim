@@ -252,10 +252,34 @@ class P4SwitchCore : public bm::Switch
 
     /**
      * @brief Load the flow table to the switch
-     * @param flowTablePath the path to the flow table file
-     * @return int the status code
+     *
+     * With FlowTableLoader Auto (the default), P4FlowTableLoader runs the
+     * commands in the process, as the runtime CLI would, and reports the
+     * commands that fail as ExecuteCliCommands() does. A file with a command or
+     * value that only the CLI handles goes to ExecuteCliCommands() as a whole,
+     * with a warning on stderr (once per command). With Cli, it always does.
+     *
+     * @param flowTablePath the path to the flow table file, empty for none
+     * @return 0 if every command ran without an error, 1 otherwise
      */
     int LoadFlowTableToSwitch(const std::string& flowTablePath);
+
+    /**
+     * @brief Choose how LoadFlowTableToSwitch() runs the flow table (the
+     *        FlowTableLoader attribute of P4SwitchNetDevice)
+     * @param loader FLOW_TABLE_AUTO (the default) or FLOW_TABLE_CLI
+     */
+    void SetFlowTableLoader(P4SwitchNetDevice::FlowTableLoader loader);
+
+    /**
+     * @brief Whether the Thrift server of this switch runs
+     *
+     * The first runtime CLI that runs on the switch (ExecuteCliCommands())
+     * starts it. A runtime CLI of your own can then connect to GetThriftPort().
+     *
+     * @return true once it was started
+     */
+    bool IsThriftServerStarted() const;
 
     /**
      * @brief Initialize the switch from command line options
@@ -699,6 +723,27 @@ class P4SwitchCore : public bm::Switch
     bool ReportCliErrors(const std::string& file,
                          const std::vector<std::pair<uint32_t, std::string>>& commands,
                          const std::string& output) const;
+
+    /**
+     * @brief Read the commands of a flow table file: without empty lines,
+     * comments and the byte order mark of UTF-8, and without spaces at the end.
+     * A file that cannot be read ends the simulation.
+     * @param file the path to the file
+     * @return the line number and text of each command
+     */
+    std::vector<std::pair<uint32_t, std::string>> ReadFlowTable(const std::string& file) const;
+
+    /**
+     * @brief Run commands in the runtime CLI (see ExecuteCliCommands())
+     * @param file the path to their file, for the messages
+     * @param commands the line number and text of each command
+     * @return 0 if every command ran without an error, 1 otherwise
+     */
+    int RunCli(const std::string& file,
+               const std::vector<std::pair<uint32_t, std::string>>& commands);
+
+    P4SwitchNetDevice::FlowTableLoader m_flowTableLoader{
+        P4SwitchNetDevice::FLOW_TABLE_AUTO}; //!< see SetFlowTableLoader()
 
     class MirroringSessions;            //!< Mirroring sessions for clone .etc
     std::mt19937_64 m_randomEngine;     //!< Random numbers of the P4 program

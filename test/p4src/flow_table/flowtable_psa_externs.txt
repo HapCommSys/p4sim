@@ -1,0 +1,8 @@
+# psa_switch_CLI commands for the Meter and Counter externs of
+# externs/externs_psa.json (p4-flow-table-loader suite)
+meter_array_set_rates IngressImpl.meter 0.001:1 0.002:1
+meter_set_rates meter 1 0.01:2 0.02:3
+meter_set_rates meter 9 1:1 2:2
+meter_array_set_rates meter 1:1
+counter_write IngressImpl.frames 1 3 300
+counter_write frames 2 4 400

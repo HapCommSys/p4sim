@@ -27,6 +27,7 @@
 
 #include "ns3/log.h"
 #include "ns3/node.h"
+#include "ns3/p4-flow-table-loader.h"
 #include "ns3/p4-switch-core.h"
 #include "ns3/p4-switch-net-device.h"
 #include "ns3/p4sim-ns3-compat.h"
@@ -1366,11 +1367,75 @@ P4SwitchCore::InitFromCommandLineOptions(int argc, char* argv[])
     return status;
 }
 
+namespace
+{
+
+/// Print an error of a flow table: the file, the line and its command (if
+/// given), and the message
+void
+PrintFlowTableError(const std::string& file,
+                    const std::pair<uint32_t, std::string>* command,
+                    const std::string& error)
+{
+    std::cerr << file;
+    if (command)
+    {
+        std::cerr << ":" << command->first << ": " << command->second;
+    }
+    std::cerr << "\n    " << error << std::endl;
+}
+
+} // namespace
+
+void
+P4SwitchCore::SetFlowTableLoader(P4SwitchNetDevice::FlowTableLoader loader)
+{
+    m_flowTableLoader = loader;
+}
+
+bool
+P4SwitchCore::IsThriftServerStarted() const
+{
+    return m_thriftServerStarted;
+}
+
 int
 P4SwitchCore::LoadFlowTableToSwitch(const std::string& flowTablePath)
 {
     NS_LOG_INFO("Loading flow table from: " << flowTablePath);
-    return ExecuteCliCommands(flowTablePath);
+    if (m_flowTableLoader == P4SwitchNetDevice::FLOW_TABLE_CLI || flowTablePath.empty() ||
+        m_thriftCommand.empty())
+    {
+        return ExecuteCliCommands(flowTablePath);
+    }
+    std::vector<std::pair<uint32_t, std::string>> commands = ReadFlowTable(flowTablePath);
+    if (commands.empty())
+    {
+        return 0;
+    }
+    P4FlowTableLoader::Target target = P4FlowTableLoader::TargetOf(*this);
+    P4FlowTableLoader loader(get_config(), target);
+    std::string command;
+    std::string reason = loader.Parse(commands, &command);
+    if (!reason.empty())
+    {
+        // Once per command: a large network may have many such files
+        static std::set<std::string> warned;
+        if (warned.insert(command).second)
+        {
+            std::cerr << "P4sim warning: " << flowTablePath << " " << reason << "; "
+                      << P4FlowTableLoader::CliName(target.cli)
+                      << " runs the whole file (FlowTableLoader)" << std::endl;
+        }
+        return RunCli(flowTablePath, commands);
+    }
+    NS_LOG_DEBUG("Switch ID " << m_p4SwitchId << ": " << commands.size()
+                              << " flow table commands in the process");
+    bool failed =
+        loader.Apply(*this, [&](const P4FlowTableLoader::Line& line, const std::string& error) {
+            PrintFlowTableError(flowTablePath, &line, error);
+        });
+    return failed ? 1 : 0;
 }
 
 bool
@@ -1387,13 +1452,10 @@ P4SwitchCore::ReportCliErrors(const std::string& file,
     bool errors = false; // whether an error was printed
     auto report = [&](const std::string& error) {
         errors = true;
-        std::cerr << file;
-        if (command >= 1 && command <= commands.size())
-        {
-            const auto& [number, text] = commands[command - 1];
-            std::cerr << ":" << number << ": " << text;
-        }
-        std::cerr << "\n    " << error << std::endl;
+        PrintFlowTableError(file,
+                            (command >= 1 && command <= commands.size()) ? &commands[command - 1]
+                                                                         : nullptr,
+                            error);
     };
 
     std::istringstream lines(output);
@@ -1443,33 +1505,47 @@ P4SwitchCore::ExecuteCliCommands(const std::string& commandsFile)
     {
         return 0;
     }
+    return RunCli(commandsFile, ReadFlowTable(commandsFile));
+}
+
+std::vector<std::pair<uint32_t, std::string>>
+P4SwitchCore::ReadFlowTable(const std::string& commandsFile) const
+{
     std::vector<std::pair<uint32_t, std::string>> commands; // (line number, command)
-    std::ostringstream input;
+    std::ifstream file(commandsFile);
+    if (!file || std::filesystem::is_directory(commandsFile))
     {
-        std::ifstream file(commandsFile);
-        if (!file || std::filesystem::is_directory(commandsFile))
+        NS_FATAL_ERROR("Switch ID " << m_p4SwitchId << ": cannot open the flow table "
+                                    << commandsFile);
+    }
+    // The CLI repeats the last command for an empty line and does not know
+    // comments or the byte order mark of UTF-8, so it gets none of them
+    uint32_t number = 0;
+    for (std::string line; std::getline(file, line);)
+    {
+        number++;
+        if (number == 1 && line.rfind("\xEF\xBB\xBF", 0) == 0)
         {
-            NS_FATAL_ERROR("Switch ID " << m_p4SwitchId << ": cannot open the flow table "
-                                        << commandsFile);
+            line.erase(0, 3);
         }
-        // The CLI repeats the last command for an empty line and does not know
-        // comments or the byte order mark of UTF-8, so it gets none of them
-        uint32_t number = 0;
-        for (std::string line; std::getline(file, line);)
+        size_t start = line.find_first_not_of(" \t\r");
+        if (start != std::string::npos && line[start] != '#')
         {
-            number++;
-            if (number == 1 && line.rfind("\xEF\xBB\xBF", 0) == 0)
-            {
-                line.erase(0, 3);
-            }
-            size_t start = line.find_first_not_of(" \t\r");
-            if (start != std::string::npos && line[start] != '#')
-            {
-                line.erase(line.find_last_not_of(" \t\r") + 1);
-                commands.emplace_back(number, line);
-                input << line << "\n";
-            }
+            line.erase(line.find_last_not_of(" \t\r") + 1);
+            commands.emplace_back(number, line);
         }
+    }
+    return commands;
+}
+
+int
+P4SwitchCore::RunCli(const std::string& commandsFile,
+                     const std::vector<std::pair<uint32_t, std::string>>& commands)
+{
+    std::ostringstream input;
+    for (const auto& command : commands)
+    {
+        input << command.second << "\n";
     }
 
     // Get runtime port and start the server

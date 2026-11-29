@@ -114,11 +114,26 @@ P4SwitchNetDevice::GetTypeId()
                           MakeStringChecker())
 
             .AddAttribute("FlowTablePath",
-                          "Path to the initial flow-table file.",
+                          "Path to the initial flow-table file: commands of the runtime CLI "
+                          "of the architecture (see FlowTableLoader).",
                           StringValue(""),
                           MakeStringAccessor(&P4SwitchNetDevice::GetFlowTablePath,
                                              &P4SwitchNetDevice::SetFlowTablePath),
                           MakeStringChecker())
+
+            .AddAttribute(
+                "FlowTableLoader",
+                "How the switch runs the commands of FlowTablePath. Auto (the default): "
+                "in the process, as BMv2's runtime CLI of the architecture would "
+                "(simple_switch_CLI, psa_switch_CLI, bm_CLI), with the same names, values, "
+                "errors and handles; a file with a command or value that only the CLI "
+                "handles runs in the CLI, with a warning on stderr. Cli: always in the "
+                "runtime CLI, a Python program that each switch starts. Only the CLI "
+                "starts the Thrift server of a switch (ThriftPort), which a runtime CLI of "
+                "your own needs.",
+                EnumValue(FLOW_TABLE_AUTO),
+                P4SIM_MAKE_ENUM_ACCESSOR(FlowTableLoader, &P4SwitchNetDevice::m_flowTableLoader),
+                MakeEnumChecker(FLOW_TABLE_AUTO, "Auto", FLOW_TABLE_CLI, "Cli"))
 
             .AddAttribute("BmLogLevel",
                           "Level of the BMv2 pipeline log written to "
@@ -133,8 +148,11 @@ P4SwitchNetDevice::GetTypeId()
                           MakeStringChecker())
 
             .AddAttribute("ThriftPort",
-                          "Thrift port of the switch, used by the runtime CLI that loads "
-                          "the flow table. 0 picks the first free port, starting at "
+                          "Thrift port of the switch, used by the runtime CLI. The Thrift "
+                          "server starts when a runtime CLI first runs on the switch (the "
+                          "flow table with FlowTableLoader Cli, or a file that only the CLI "
+                          "can run; P4SwitchCore::ExecuteCliCommands()). 0 picks the first "
+                          "free port, starting at "
                           "$P4SIM_THRIFT_PORT_BASE (9090 if unset). A port is free if no "
                           "other p4sim process has reserved it and no program listens on it.",
                           UintegerValue(0),
@@ -1264,6 +1282,7 @@ P4SwitchNetDevice::ConfigureCore(P4SwitchCore& core) const
 {
     core.SetBmLogLevel(m_bmLogLevel);
     core.SetThriftPort(m_thriftPort);
+    core.SetFlowTableLoader(m_flowTableLoader);
     core.SetPipelineDelay(m_pipelineDelay);
     core.SetTransferBufferSize(m_transferBufferSize);
     core.SetTargetProfile(m_targetProfile);

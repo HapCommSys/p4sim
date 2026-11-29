@@ -638,6 +638,7 @@ class P4SimpleSwitchCliTestCase : public P4TestCase
                          StringValue(CreateDataDirFilename("p4src/clone/clone_v1model.json")));
         sw->SetAttribute("FlowTablePath",
                          StringValue(CreateDataDirFilename("p4src/clone/flowtable_cli.txt")));
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli")); // and starts the Thrift server
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         switchNode->AddDevice(sw);
         for (uint32_t i = 0; i < 3; i++)
@@ -788,6 +789,7 @@ class P4PsaSwitchCliTestCase : public P4TestCase
         sw->SetAttribute(
             "FlowTablePath",
             StringValue(CreateDataDirFilename("p4src/egress_ports/flowtable_psa_cli.txt")));
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli")); // and starts the Thrift server
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         switchNode->AddDevice(sw);
         for (uint32_t i = 0; i < 3; i++)
@@ -924,7 +926,8 @@ class P4DestroyedSwitchThriftTestCase : public P4TestCase
     void DoRun() override
     {
         SetDataDir(NS_TEST_SOURCEDIR);
-        // An empty flow table file starts the Thrift server and adds nothing
+        // An empty flow table file in the runtime CLI starts the Thrift server
+        // and adds nothing
         std::string flowTable = CreateTempDirFilename("empty-flowtable.txt");
         std::ofstream(flowTable).close();
         Ptr<Node> node = CreateObject<Node>();
@@ -932,6 +935,7 @@ class P4DestroyedSwitchThriftTestCase : public P4TestCase
         sw->SetAttribute("P4SwitchArch", UintegerValue(m_arch));
         sw->SetAttribute("JsonPath", StringValue(CreateDataDirFilename(m_json)));
         sw->SetAttribute("FlowTablePath", StringValue(flowTable));
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli"));
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         node->AddDevice(sw);
         sw->Initialize();

@@ -45,18 +45,20 @@ class P4TestCase : public TestCase
     }
 };
 
-/// An initialized switch without ports
+/// An initialized switch without ports; \p loader is its FlowTableLoader
 Ptr<P4SwitchNetDevice>
 CreateSwitch(uint32_t arch,
              const std::string& json,
              const std::string& logLevel = "off",
-             const std::string& flowTable = "")
+             const std::string& flowTable = "",
+             const std::string& loader = "Auto")
 {
     Ptr<Node> node = CreateObject<Node>();
     Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
     sw->SetAttribute("P4SwitchArch", UintegerValue(arch));
     sw->SetAttribute("JsonPath", StringValue(json));
     sw->SetAttribute("FlowTablePath", StringValue(flowTable));
+    sw->SetAttribute("FlowTableLoader", StringValue(loader));
     sw->SetAttribute("BmLogLevel", StringValue(logLevel));
     node->AddDevice(sw);
     sw->Initialize();
@@ -309,7 +311,7 @@ class P4FlowTableErrorsTestCase : public P4TestCase
         std::ostringstream noCli;
         std::cerr.rdbuf(noCli.rdbuf());
         setenv("PATH", "/nonexistent", 1);
-        CreateSwitch(0, dir + "simple_v1model.json", "off", dir + "flowtable_0.txt");
+        CreateSwitch(0, dir + "simple_v1model.json", "off", dir + "flowtable_0.txt", "Cli");
         setenv("PATH", path.c_str(), 1);
         std::ostringstream bomErrors;
         std::cerr.rdbuf(bomErrors.rdbuf());

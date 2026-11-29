@@ -482,6 +482,36 @@ class NSQueueingLogicPriRL
     }
 
     /**
+     * @brief The capacity of priority queue \p priority of logical queue
+     * \p queue_id (of a queue not used yet: the default capacity)
+     *
+     * @param queue_id the id of logical queue in each egress port
+     * @param priority the priority queue
+     * @return number of packets
+     */
+    size_t get_capacity(size_t queue_id, size_t priority) const
+    {
+        LockType lock(mutex);
+        auto it = queues_info.find(queue_id);
+        return it == queues_info.end() ? capacity : it->second.at(priority).capacity;
+    }
+
+    /**
+     * @brief The rate of priority queue \p priority of logical queue
+     * \p queue_id (of a queue not used yet: the default rate)
+     *
+     * @param queue_id the id of logical queue in each egress port
+     * @param priority the priority queue
+     * @return packets per second; 0 = no limit
+     */
+    uint64_t get_rate(size_t queue_id, size_t priority) const
+    {
+        LockType lock(mutex);
+        auto it = queues_info.find(queue_id);
+        return it == queues_info.end() ? queue_rate_pps : it->second.at(priority).queue_rate_pps;
+    }
+
+    /**
      * @brief Set the capacity of all the priority queues for logical
      * queue \p queue_id to \p c elements.
      *
