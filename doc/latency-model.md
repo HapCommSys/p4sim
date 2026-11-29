@@ -40,8 +40,9 @@ what it was fitted on.
 
 Every frame arrives whole, with its last bit; the switch also knows when its
 first bit arrived (its time on the wire earlier, preamble included on a link with
-`Framing` set to `Ethernet`). With a profile, each packet that passes the ingress
-reaches the egress queues at its own time:
+`Framing` set to `Ethernet`; on a bridge port, with what its device puts around
+the frame, see the end of [Profile fields](#profile-fields)). With a profile,
+each packet that passes the ingress reaches the egress queues at its own time:
 
 - **store-and-forward**: last bit + the profile's latency;
 - **cut-through**: first bit + the profile's latency (below).
@@ -226,9 +227,14 @@ must be set.
 A profile can be any JSON file with these fields. `queue_capacity` above 0
 sets the size of each output queue, as `QueueBufferSize` does; 0 means no
 queue: a frame for a busy port is dropped there (the guard above). The
-pipeline core has no output queues: it ignores `queue_capacity`, as it
-ignores `QueueBufferSize`. The wire bytes come from each link's `Framing`;
-`preamble_bytes` only lets the switch warn about a link without framing.
+pipeline core has no output queues, so a `queue_capacity` above 0 changes
+nothing there, as `QueueBufferSize` does not; 0 drops a frame for a busy port
+there too. A port is busy for the bytes its link or device puts on the wire
+(`P4SwitchNetDevice::GetPortWireBytes()`): the `Framing` of a switched-Ethernet
+link or of the P4 point-to-point device; on a CSMA device the frame padded to
+60 bytes and its FCS, without a preamble; on a `SimpleNetDevice` the payload.
+`preamble_bytes` only lets the switch warn about a switched-Ethernet link
+without framing.
 `fcs_check` describes the target: P4sim's frames carry no FCS, so it checks
 none.
 
@@ -240,9 +246,11 @@ The suite `p4-latency`:
 - C1-C9: the RTL scenarios, cycle for cycle (3 ports; C1 and C6 also with 4).
 - Model A end to end on a v1model switch at 10 Gbps, also with `SwitchRate`
   (as is a fixed latency), the features of a packet from BMv2's events, the
-  order of the packets, the first and last bit of a frame, `queue_capacity`,
-  and the learning tables (capacity from the profile or the P4 table, eviction,
-  keys not learned, aging, both paths, a program swap).
+  order of the packets, the first and last bit of a frame, `queue_capacity`
+  (also 0 on a CSMA bridge port, on v1model and the pipeline core), the bytes
+  that each kind of port puts on the wire, and the learning tables (capacity
+  from the profile or the P4 table, eviction, keys not learned, aging, both
+  paths, a program swap).
 
 ## Known gaps
 

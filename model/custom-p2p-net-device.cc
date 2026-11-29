@@ -741,6 +741,12 @@ CustomP2PNetDevice::SetInterframeGap(Time t)
     m_tInterframeGap = t;
 }
 
+LinkFraming::Type
+CustomP2PNetDevice::GetFraming() const
+{
+    return m_framing;
+}
+
 bool
 CustomP2PNetDevice::TransmitStart(Ptr<Packet> p)
 {

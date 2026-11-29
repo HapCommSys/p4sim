@@ -85,6 +85,12 @@ class CustomP2PNetDevice : public NetDevice
     void SetInterframeGap(Time t);
 
     /**
+     * \return What the device puts on the wire around each frame (the
+     *         "Framing" attribute)
+     */
+    LinkFraming::Type GetFraming() const;
+
+    /**
      * Attach the device to a channel.
      *
      * \param ch Ptr to the channel to which this object is being attached.
