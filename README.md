@@ -157,7 +157,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 
 ## Examples
 
-[doc/examples.md](doc/examples.md) describes all 32 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
+[doc/examples.md](doc/examples.md) describes all 33 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
 
 | Example | Description |
 |---|---|
@@ -197,6 +197,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 | [doc/latency-model.md](doc/latency-model.md) | Target profiles: per-packet latency of a Tofino-like switch, a zero-buffer cut-through switch, learning tables |
 | [doc/traffic-manager.md](doc/traffic-manager.md) | The VOQ + fabric traffic manager |
 | [doc/event-driven-tm-scheduler.md](doc/event-driven-tm-scheduler.md) | How the egress sends the next frame when a port is free |
+| [doc/performance.md](doc/performance.md) | Speed and scale: packets per second of a switch, fat trees, where the time goes, build options |
 | [doc/p4sim.rst](doc/p4sim.rst) | The model in the format of the ns-3 documentation |
 | [test/Readme.md](test/Readme.md) | The test suites and how to write a test |
 | [doc/TODO.md](doc/TODO.md) | Open design questions, feature gaps and known bugs |
@@ -214,6 +215,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 - PNA has no `recirculate()` and no `mirror_packet()`, as BMv2's `pna_nic` has neither: a PNA program that calls one is rejected when the switch loads it.
 - v1model direct meters (`direct_meter`) count wall-clock time, as BMv2 runs them; `meter.execute_meter()` counts simulation time ([doc/switch.md](doc/switch.md#time-and-random-numbers-in-the-p4-program)).
 - The pipeline core (`P4SwitchArch` 3) has no output queue: a congested port can lose frames. It has no packet replication engine either: multicast (`mcast_grp`), clones, resubmit and recirculation have no effect, and the frame goes to `egress_spec` only. The switch warns on stderr, once for each of them, when the P4 program asks for one.
+- Each switch keeps 8 file descriptors open: with the usual limit of 1024, about 120 switches fit in one simulation; raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
 - The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
 
 [doc/TODO.md](doc/TODO.md) has the details and the other open items.
