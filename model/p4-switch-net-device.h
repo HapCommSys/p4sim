@@ -287,6 +287,15 @@ class P4SwitchNetDevice : public NetDevice
      */
     uint32_t GetPortWireBytes(uint32_t n, uint32_t frameBytes) const;
 
+    /**
+     * \param n the port
+     * \return How long the channel of port \p n stays busy after the last bit
+     *         of a frame, so that the port's device starts no frame before: the
+     *         Delay of a CSMA channel, which is busy until the frame has
+     *         reached every device; 0 for other ports.
+     */
+    Time GetPortChannelHold(uint32_t n) const;
+
     /** \return Device-slot ID for port \p n in its channel, or UNIT32_MAX if invalid. */
     uint32_t GetPortDeviceId(uint32_t n) const;
 

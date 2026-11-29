@@ -23,6 +23,7 @@
 #include "p4-switch-net-device.h"
 
 #include "ns3/boolean.h"
+#include "ns3/csma-channel.h"
 #include "ns3/csma-net-device.h"
 #include "ns3/custom-p2p-net-device.h"
 #include "ns3/enum.h"
@@ -1067,6 +1068,20 @@ P4SwitchNetDevice::GetPortWireBytes(uint32_t n, uint32_t frameBytes) const
         return frameBytes > headerBytes ? frameBytes - headerBytes : 0;
     }
     return frameBytes;
+}
+
+Time
+P4SwitchNetDevice::GetPortChannelHold(uint32_t n) const
+{
+    // CsmaChannel::TransmitEnd(): the channel propagates the frame for its
+    // Delay, and a CSMA device that finds it busy backs off
+    Ptr<NetDevice> device = GetBridgePort(n);
+    if (!device)
+    {
+        return Time(0);
+    }
+    Ptr<CsmaChannel> csma = DynamicCast<CsmaChannel>(device->GetChannel());
+    return csma ? csma->GetDelay() : Time(0);
 }
 
 void

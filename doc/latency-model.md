@@ -232,7 +232,16 @@ nothing there, as `QueueBufferSize` does not; 0 drops a frame for a busy port
 there too. A port is busy for the bytes its link or device puts on the wire
 (`P4SwitchNetDevice::GetPortWireBytes()`): the `Framing` of a switched-Ethernet
 link or of the P4 point-to-point device; on a CSMA device the frame padded to
-60 bytes and its FCS, without a preamble; on a `SimpleNetDevice` the payload.
+60 bytes (with an 8-byte LLC/SNAP header in LLC mode) and its FCS, without a
+preamble; on a `SimpleNetDevice` the payload. After the frame, the port needs
+the profile's gap and, on a CSMA link, at least the channel's `Delay`: the
+channel is busy until the frame has reached every device
+(`GetPortChannelHold()`). A CSMA device that finds its channel busy with
+another device's frame backs off for a random time, which the switch cannot
+foresee: where other devices send on the same CSMA link, a frame can still wait
+in the device. The first bit of a frame that a bridge port receives is counted
+with the settings of the switch's own device (CSMA `EncapsulationMode`,
+`Framing`), so set both ends of a link alike.
 `preamble_bytes` only lets the switch warn about a switched-Ethernet link
 without framing.
 `fcs_check` describes the target: P4sim's frames carry no FCS, so it checks
@@ -247,7 +256,8 @@ The suite `p4-latency`:
 - Model A end to end on a v1model switch at 10 Gbps, also with `SwitchRate`
   (as is a fixed latency), the features of a packet from BMv2's events, the
   order of the packets, the first and last bit of a frame, `queue_capacity`
-  (also 0 on a CSMA bridge port, on v1model and the pipeline core), the bytes
+  (also 0 on a CSMA bridge port, with and without a channel delay, on v1model
+  and the pipeline core), the bytes
   that each kind of port puts on the wire, and the learning tables (capacity
   from the profile or the P4 table, eviction, keys not learned, aging, both
   paths, a program swap).

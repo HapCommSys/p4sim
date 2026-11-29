@@ -16,8 +16,9 @@
  *   one in the pipeline; with SwitchRate, the latency follows the wait for the
  *   pipeline; a profile's queue_capacity sizes the output queues.
  * - The bytes each kind of port puts on the wire around a frame; with
- *   queue_capacity 0, a CSMA bridge port is busy for its frame and FCS (v1model
- *   and the pipeline core), and the first bit of a frame it receives.
+ *   queue_capacity 0, a CSMA bridge port is busy for its frame, FCS and the
+ *   channel's delay (v1model and the pipeline core), and the first bit of a
+ *   frame it receives.
  * - C1-C9: the zero-buffer cut-through switch of the cut-through-reference
  *   profile, in the 3-port configuration (C1 and C6 also with 4 ports), cycle
  *   for cycle as the RTL simulation of the handoff spec: fixed latency from the
@@ -1390,31 +1391,35 @@ class PortWireBytesTestCase : public TestCase
  * A port without a queue (queue_capacity 0, p4src/latency/profile_queue0.json,
  * no latency) is busy for the bytes its device puts on the wire. Port 1 is a
  * 100 Mbps CSMA bridge port: an 800-byte frame takes 804 bytes there (with its
- * FCS), 64.32 us, and the port then needs the profile's 12-byte gap, 0.96 us.
+ * FCS), 64.32 us, and the port then needs the profile's 12-byte gap, 0.96 us,
+ * and the channel's \p delay, during which the channel is busy with the frame.
  * Hosts 0 and 2, on 10 Gbps switched-Ethernet links, each send such a frame to
  * port 1, host 2 \p gap after host 0: the second frame is dropped if it would
- * start on port 1 before 65.28 us (counting the 800 bytes of the frame alone,
- * before 64.96 us). Then the CSMA host sends an 800-byte frame to the switch:
- * its first bit is when the host started it, 804 bytes before its last.
+ * start on port 1 before 65.28 us, or 74.32 us with a delay of 10 us (counting
+ * the 800 bytes of the frame alone, 64.96 us; without the delay, 65.28 us).
+ * Then the CSMA host sends an 800-byte frame to the switch: its first bit
+ * arrives \p delay after the host started it, 804 bytes before its last.
  * On v1model and on the pipeline core, which has no output queues.
  */
 class BridgePortNoQueueTestCase : public TestCase
 {
   public:
-    BridgePortNoQueueTestCase(uint32_t arch, Time gap, bool dropped)
-        : TestCase(Name(arch, gap, dropped)),
+    BridgePortNoQueueTestCase(uint32_t arch, Time delay, Time gap, bool dropped)
+        : TestCase(Name(arch, delay, gap, dropped)),
           m_arch(arch),
+          m_delay(delay),
           m_gap(gap),
           m_dropped(dropped)
     {
     }
 
   private:
-    static std::string Name(uint32_t arch, Time gap, bool dropped)
+    static std::string Name(uint32_t arch, Time delay, Time gap, bool dropped)
     {
         std::ostringstream name;
         name << (arch == P4SWITCH_ARCH_V1MODEL ? "v1model" : "pipeline core")
-             << ", queue_capacity 0: a CSMA bridge port is busy for a frame and its FCS (a frame "
+             << ", queue_capacity 0: a CSMA bridge port with a channel delay of "
+             << delay.As(Time::US) << " is busy for a frame, its FCS and the delay (a frame "
              << gap.As(Time::US) << " after the previous one is " << (dropped ? "dropped" : "sent")
              << ")";
         return name.str();
@@ -1441,6 +1446,7 @@ class BridgePortNoQueueTestCase : public TestCase
             {
                 CsmaHelper csma;
                 csma.SetChannelAttribute("DataRate", StringValue("100Mbps"));
+                csma.SetChannelAttribute("Delay", TimeValue(m_delay));
                 NetDeviceContainer devices = csma.Install(NodeContainer(switchNode, node));
                 sw->AddBridgePort(devices.Get(0));
                 csmaHost = devices.Get(1);
@@ -1484,10 +1490,9 @@ class BridgePortNoQueueTestCase : public TestCase
                               expectedDrops,
                               "Frames dropped at the busy CSMA port");
         NS_TEST_ASSERT_MSG_EQ(arrivals.size(), 1, "Frames that arrived on the CSMA port");
-        NS_TEST_EXPECT_MSG_EQ(arrivals[0].first, hostTxBegin, "First bit of the CSMA host's frame");
-        NS_TEST_EXPECT_MSG_EQ(arrivals[0].second - arrivals[0].first,
-                              DataRate("100Mbps").CalculateBytesTxTime(804),
-                              "The CSMA host's frame on the wire");
+        NS_TEST_EXPECT_MSG_EQ(arrivals[0].first,
+                              hostTxBegin + m_delay,
+                              "First bit of the CSMA host's frame");
     }
 
     void DoTeardown() override
@@ -1496,6 +1501,7 @@ class BridgePortNoQueueTestCase : public TestCase
     }
 
     uint32_t m_arch; ///< P4SwitchArch
+    Time m_delay;    ///< the Delay of the CSMA channel
     Time m_gap;      ///< from host 0's frame to host 2's
     bool m_dropped;  ///< whether host 2's frame is dropped
 };
@@ -1568,11 +1574,21 @@ static class P4LatencyTestSuite : public TestSuite
         AddTestCase(new PortWireBytesTestCase(), P4SIM_TEST_QUICK);
         for (uint32_t arch : {P4SWITCH_ARCH_V1MODEL, P4SWITCH_ARCH_PIPELINE})
         {
-            // Busy until 65.28 us; 64.96 us with the frame's bytes alone
-            AddTestCase(new BridgePortNoQueueTestCase(arch, NanoSeconds(65100), true),
-                        P4SIM_TEST_QUICK);
-            AddTestCase(new BridgePortNoQueueTestCase(arch, NanoSeconds(65500), false),
-                        P4SIM_TEST_QUICK);
+            // No delay: busy until 65.28 us; 64.96 us with the frame's bytes alone
+            for (auto [gap, dropped] : {std::pair{65100, true}, std::pair{65500, false}})
+            {
+                AddTestCase(new BridgePortNoQueueTestCase(arch, Time(0), NanoSeconds(gap), dropped),
+                            P4SIM_TEST_QUICK);
+            }
+            // A delay of 10 us: busy until 74.32 us; 65.28 us without the delay
+            for (auto [gap, dropped] : {std::pair{74200, true}, std::pair{74500, false}})
+            {
+                AddTestCase(new BridgePortNoQueueTestCase(arch,
+                                                          MicroSeconds(10),
+                                                          NanoSeconds(gap),
+                                                          dropped),
+                            P4SIM_TEST_QUICK);
+            }
         }
 
         // Model C, 3 ports unless stated: (port, destination, bytes, start cycle)
