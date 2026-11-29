@@ -872,13 +872,17 @@ P4SwitchNetDevice::SendNs3Packet(Ptr<Packet> packetOut,
     m_snifferTrace(packetOut);
     m_promiscSnifferTrace(packetOut);
 
-    // The P4 pipeline delivers a full Ethernet frame.
-    if (m_bridgePorts[outPort])
+    // The P4 pipeline delivers a full Ethernet frame: to the bridge port's
+    // device, or directly onto the channel
+    const auto port = static_cast<uint32_t>(outPort);
+    bool sent = m_bridgePorts[port] ? SendOnBridgePort(port, packetOut)
+                                    : TransmitOn(port, packetOut, txTime);
+    P4SwitchCore* core = GetCore();
+    if (sent && core)
     {
-        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut);
+        core->NoteDeparture(port, packetOut->GetSize()); // the frame as the egress made it
     }
-    // Transmit it directly onto the channel.
-    return TransmitOn(static_cast<uint32_t>(outPort), packetOut, txTime);
+    return sent;
 }
 
 bool

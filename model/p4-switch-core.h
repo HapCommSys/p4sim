@@ -181,7 +181,9 @@ class P4SwitchCore : public bm::Switch
      * time, by the profile's latency model, instead of PipelineDelay later; the
      * packets keep their order. With a queue_capacity of 0, an egress port takes
      * a frame only if it has been idle for egress_guard_ns when the frame would
-     * start; otherwise the frame is dropped on that port.
+     * start (when it reaches the egress queues); otherwise the frame is dropped
+     * on that port. The port is then busy for the frame that the egress sends
+     * (see NoteDeparture() and NoteEgressDrop()).
      */
     void SetTargetProfile(std::shared_ptr<const TargetProfile> profile);
 
@@ -198,6 +200,25 @@ class P4SwitchCore : public bm::Switch
      * @param lastBit when its last bit arrived
      */
     void NoteArrival(Time firstBit, Time lastBit);
+
+    /**
+     * @brief A frame goes out on a port now, after the egress
+     *        (P4SwitchNetDevice::SendNs3Packet() calls it for each frame its
+     *        port takes). With a queue_capacity of 0, the port is busy for this
+     *        frame: its booking (made when the frame reached the egress queues,
+     *        for the size it had then) takes the size the egress gave it.
+     * @param port the port
+     * @param frameBytes the frame, Ethernet header included
+     */
+    void NoteDeparture(uint32_t port, uint32_t frameBytes);
+
+    /**
+     * @brief The egress dropped (or recirculated) the packet that a port
+     *        without a queue took last: the port is free again, as before that
+     *        packet. A core calls it where its egress drops a packet.
+     * @param port the port
+     */
+    void NoteEgressDrop(uint32_t port);
 
     /**
      * @brief Get the frames dropped because their egress port was busy
@@ -757,11 +778,23 @@ class P4SwitchCore : public bm::Switch
      */
     void ReleaseFromPipeline();
 
+    /**
+     * @brief A packet leaves the pipeline now: into the egress queues, unless
+     *        its port has no queue and is busy (see ReserveEgress())
+     * @param egress_port the egress port
+     * @param frameBytes its size as known now (see PipelinePacket)
+     * @param packet the packet
+     */
+    void LeavePipeline(uint32_t egress_port,
+                       uint32_t frameBytes,
+                       std::unique_ptr<bm::Packet>&& packet);
+
     /// A packet in the pipeline: it waits for the end of its pipeline delay
     struct PipelinePacket
     {
         Time leaves;                        //!< when it reaches the egress queues
         uint32_t egressPort;                //!< its egress port
+        uint32_t frameBytes;                //!< its frame size before the egress
         std::unique_ptr<bm::Packet> packet; //!< the packet
     };
 
@@ -832,10 +865,20 @@ class P4SwitchCore : public bm::Switch
      * @brief Book an egress port without a queue for a frame, if it is free
      * @param port the port
      * @param start when the frame would start on it
-     * @param frameBytes the frame's size
+     * @param frameBytes the frame's size before the egress; NoteDeparture()
+     *        and NoteEgressDrop() correct the booking after the egress
      * @return false if the port is busy then: the frame is dropped
      */
     bool ReserveEgress(uint32_t port, Time start, uint32_t frameBytes);
+
+    /**
+     * @brief The time a frame occupies a port on the wire
+     * @param port the port
+     * @param frameBytes the frame, Ethernet header included
+     * @return its time with what the port's link or device puts around it; 0
+     *         for a port without a data rate
+     */
+    Time GetEgressWireTime(uint32_t port, uint32_t frameBytes) const;
 
     /// Print a warning on stderr, once per switch and text
     void WarnOnce(const std::string& message);
@@ -856,7 +899,17 @@ class P4SwitchCore : public bm::Switch
     Time m_passRelease;           //!< when the packet of the pass reaches the egress queues
     uint32_t m_passBytes{0};      //!< its size
     std::unordered_map<uint32_t, Time> m_egressFrameEnd; //!< end of the last frame, per port
-    uint64_t m_egressBusyDrops{0};                       //!< see GetEgressBusyDrops()
+
+    /// The frame that a port without a queue took last, until it leaves the egress
+    struct EgressBooking
+    {
+        Time start;     //!< when it reached the egress queues
+        bool hadFrame;  //!< the port had a frame before it...
+        Time endBefore; //!< ...which ended then
+    };
+
+    std::unordered_map<uint32_t, EgressBooking> m_egressBookings; //!< per port
+    uint64_t m_egressBusyDrops{0};                                //!< see GetEgressBusyDrops()
     std::set<std::string> m_warnings;                    //!< printed by WarnOnce()
     std::unique_ptr<P4LearningTable> m_learningTable;    //!< see SetLearningTable()
 };

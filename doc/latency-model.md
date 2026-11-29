@@ -236,7 +236,13 @@ sets the size of each output queue, as `QueueBufferSize` does; 0 means no
 queue: a frame for a busy port is dropped there (the guard above). The
 pipeline core has no output queues, so a `queue_capacity` above 0 changes
 nothing there, as `QueueBufferSize` does not; 0 drops a frame for a busy port
-there too. A port is busy for the bytes its link or device puts on the wire
+there too. The switch decides when the frame reaches the output queues (the
+frames before it on the port have passed the egress by then), and the port is
+busy for the frame as the egress sends it: a header that the egress adds or
+removes counts, and a frame that the egress drops or recirculates leaves the
+port free. A frame that the port's device refuses keeps the port booked for
+its size before the egress. A port is busy for the bytes its link or device
+puts on the wire
 (`P4SwitchNetDevice::GetPortWireBytes()`): the `Framing` of a switched-Ethernet
 link or of the P4 point-to-point device; on a CSMA device the frame padded to
 60 bytes (with an 8-byte LLC/SNAP header in LLC mode) and its FCS, without a
@@ -264,7 +270,8 @@ The suite `p4-latency`:
   (as is a fixed latency), the features of a packet from BMv2's events, the
   order of the packets, the first and last bit of a frame, `queue_capacity`
   (also 0 on a CSMA bridge port, with and without a channel delay, on v1model
-  and the pipeline core), the bytes
+  and the pipeline core, and 0 with an egress that changes the frame's size or
+  drops it), the bytes
   that each kind of port puts on the wire, and the learning tables (capacity
   from the profile or the P4 table, eviction, keys not learned, aging, both
   paths, a program swap, entries the control plane removes).

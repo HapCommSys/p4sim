@@ -19,7 +19,8 @@
  * - The bytes each kind of port puts on the wire around a frame; with
  *   queue_capacity 0, a CSMA bridge port is busy for its frame, FCS and the
  *   channel's delay (v1model and the pipeline core), and the first bit of a
- *   frame it receives.
+ *   frame it receives; the port is busy for the frame as the egress sends it
+ *   (p4src/latency/egress_size_v1model.p4).
  * - C1-C9: the zero-buffer cut-through switch of the cut-through-reference
  *   profile, in the 3-port configuration (C1 and C6 also with 4 ports), cycle
  *   for cycle as the RTL simulation of the handoff spec: fixed latency from the
@@ -123,6 +124,7 @@ struct Setup
     uint64_t switchRate{0};                  ///< SwitchRate
     uint32_t queueBufferSize{0};             ///< QueueBufferSize; 0: its default
     bool enableSwap{false};                  ///< EnableSwap
+    uint32_t arch{P4SWITCH_ARCH_V1MODEL};    ///< P4SwitchArch
 };
 
 /// The MAC address of host \p i: A, B, C, D = 00:00:00:00:00:0a, 0b, 0c, 0d
@@ -141,7 +143,7 @@ Build(const Setup& setup)
     Network net;
     Ptr<Node> switchNode = CreateObject<Node>();
     net.sw = CreateObject<P4SwitchNetDevice>();
-    net.sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+    net.sw->SetAttribute("P4SwitchArch", UintegerValue(setup.arch));
     net.sw->SetAttribute("JsonPath", StringValue(GetP4TestPath() + "/" + setup.json));
     net.sw->SetAttribute(
         "FlowTablePath",
@@ -184,6 +186,16 @@ void
 SendFrame(Ptr<SwitchedEthernetHostDevice> host, Mac48Address dst, uint32_t frameBytes)
 {
     host->Send(Create<Packet>(frameBytes - 14), dst, ETHERTYPE);
+}
+
+/// Host \p host sends a frame of \p frameBytes with EtherType \p etherType to \p dst
+void
+SendTyped(Ptr<SwitchedEthernetHostDevice> host,
+          Mac48Address dst,
+          uint32_t frameBytes,
+          uint16_t etherType)
+{
+    host->Send(Create<Packet>(frameBytes - 14), dst, etherType);
 }
 
 /// Host \p host sends a frame with \p source as its source address
@@ -1796,6 +1808,132 @@ class BridgePortNoQueueTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * A port without a queue (p4src/latency/profile_queue0.json, no latency) is
+ * busy for the frame that its egress sends, not for the frame that reached the
+ * egress queues (p4src/latency/egress_size_v1model.p4; 100 Mbps links with
+ * Ethernet framing, so a frame takes 12 bytes more on the wire, and the port
+ * then needs the profile's 12-byte gap, 0.96 us). Host 0 sends a 400-byte
+ * frame A to host 1, which reaches the egress queues at T, when its last bit
+ * has arrived; host 2 then a 60-byte frame B to host 1:
+ * - the egress adds 100 bytes to A: port 1 is busy until T + 40.96 us, so B at
+ *   T + 38 us is dropped (A's 400 bytes alone would end at T + 32.96 us);
+ * - the egress removes 100 bytes from A: busy until T + 24.96 us, so B at
+ *   T + 30 us is sent;
+ * - the egress drops A: the port stays free, so B at T + 10 us is sent.
+ * Also with a fixed latency of 50 us (profile_queue0_latency.json), so that B
+ * enters the pipeline before A leaves it. On v1model and on the pipeline core,
+ * which runs the egress before the egress queues.
+ */
+class EgressSizeNoQueueTestCase : public TestCase
+{
+  public:
+    /// What the egress does to A
+    enum class Mode
+    {
+        GROW,   ///< adds 100 bytes (EtherType 0x88b6)
+        SHRINK, ///< removes 100 bytes (EtherType 0x88b7)
+        DROP,   ///< drops it (EtherType 0x88b8)
+    };
+
+    EgressSizeNoQueueTestCase(uint32_t arch, Mode mode)
+        : TestCase(std::string(arch == P4SWITCH_ARCH_V1MODEL ? "v1model" : "pipeline core") +
+                   ", queue_capacity 0: the port is busy for the frame the egress sends (" +
+                   (mode == Mode::GROW     ? "100 bytes added"
+                    : mode == Mode::SHRINK ? "100 bytes removed"
+                                           : "dropped") +
+                   ")"),
+          m_arch(arch),
+          m_mode(mode)
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        for (const char* profile : {"profile_queue0.json", "profile_queue0_latency.json"})
+        {
+            Run(profile);
+        }
+    }
+
+    /// Run the scenario with \p profile, in p4src/latency
+    void Run(const std::string& profile)
+    {
+        Setup setup;
+        setup.json = "latency/egress_size_v1model.json";
+        setup.profile = GetP4TestPath() + "/latency/" + profile;
+        setup.arch = m_arch;
+        Network net = Build(setup);
+        std::vector<Received> frames;
+        RecordAll(net, &frames);
+
+        uint16_t etherType = 0x88b8;
+        Time bAfterA = MicroSeconds(10);
+        if (m_mode == Mode::GROW)
+        {
+            etherType = 0x88b6;
+            bAfterA = MicroSeconds(38);
+        }
+        else if (m_mode == Mode::SHRINK)
+        {
+            etherType = 0x88b7;
+            bAfterA = MicroSeconds(30);
+        }
+        // A's last bit arrives 32.96 us after host 0 started it (412 bytes on
+        // the wire), B's 5.76 us after host 2 started it (72 bytes)
+        const Time arrivalA = MilliSeconds(1) + NanoSeconds(32960);
+        Simulator::Schedule(MilliSeconds(1), &SendTyped, net.hosts[0], HostMac(1), 400, etherType);
+        Simulator::Schedule(arrivalA + bAfterA - NanoSeconds(5760),
+                            &SendTyped,
+                            net.hosts[2],
+                            HostMac(1),
+                            60,
+                            ETHERTYPE);
+        Simulator::Stop(MilliSeconds(2));
+        Simulator::Run();
+        const uint64_t busyDrops = net.sw->GetCore()->GetEgressBusyDrops();
+        Simulator::Destroy();
+
+        std::vector<uint32_t> sizes;
+        for (const Received& f : frames)
+        {
+            if (f.port == 1)
+            {
+                sizes.push_back(f.bytes);
+            }
+        }
+        std::vector<uint32_t> expected = {500};
+        uint64_t expectedDrops = 1;
+        if (m_mode != Mode::GROW)
+        {
+            expected = (m_mode == Mode::SHRINK) ? std::vector<uint32_t>{300, 60}
+                                                : std::vector<uint32_t>{60};
+            expectedDrops = 0;
+        }
+        std::ostringstream got;
+        for (uint32_t bytes : sizes)
+        {
+            got << " " << bytes;
+        }
+        NS_TEST_EXPECT_MSG_EQ((sizes == expected),
+                              true,
+                              profile << ": frames host 1 got (bytes):" << got.str());
+        NS_TEST_EXPECT_MSG_EQ(busyDrops,
+                              expectedDrops,
+                              profile << ": frames dropped at the busy port");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    uint32_t m_arch; ///< P4SwitchArch
+    Mode m_mode;     ///< what the egress does to A
+};
+
+/**
+ * \ingroup p4sim-tests
  * The latency models of the target profiles
  */
 static class P4LatencyTestSuite : public TestSuite
@@ -1878,6 +2016,12 @@ static class P4LatencyTestSuite : public TestSuite
                                                           NanoSeconds(gap),
                                                           dropped),
                             P4SIM_TEST_QUICK);
+            }
+            for (auto mode : {EgressSizeNoQueueTestCase::Mode::GROW,
+                              EgressSizeNoQueueTestCase::Mode::SHRINK,
+                              EgressSizeNoQueueTestCase::Mode::DROP})
+            {
+                AddTestCase(new EgressSizeNoQueueTestCase(arch, mode), P4SIM_TEST_QUICK);
             }
         }
 
