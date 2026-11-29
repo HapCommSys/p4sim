@@ -31,6 +31,39 @@ on P4sim `main` (19f280c) with the benchmark [`examples/p4-benchmark.cc`](../exa
   2.4 times, k=4 2.2 times, k=8 1.4 times as fast. Each costs a feature, so
   neither is a good default. `-O3` for BMv2 changes nothing.
 
+## How long will my simulation take?
+
+A rough estimate before a long run:
+
+```text
+wall time ≈ start-up + packets sent × switch hops per packet × time per hop
+```
+
+- **Time per hop**, on the machine below: 22 µs for one switch with its two hosts
+  (45,000 packets/s); in a fat tree 16 µs with k=4, 35 µs with k=8 and 51 µs with
+  k=16, the hosts' share included. The frame size hardly matters: a full 10 Gbps
+  link costs about 16 times as much wall time with 64-byte frames as with
+  1518-byte frames, because it carries 16 times as many packets.
+- **Start-up**: about 85 ms per switch, plus 0.2 ms per flow-table entry (the
+  runtime CLI loads each switch's table).
+- **Your machine will differ.** Measure the time per hop on it in a minute:
+
+  ```bash
+  ./ns3 run "p4-benchmark --packets=20000"
+  ./ns3 run "p4-benchmark --topo=fattree --k=4 --frameSize=1518 --load=0.1 --packets=500"
+  ```
+
+  The time per hop is 1 / the "received packets per wall-clock second" of the
+  first run (one switch) or 1 / the "switch frames per wall-clock second" of the
+  second (a fat tree).
+- **What carries over to other machines.** The simulation runs on one CPU core,
+  so the speed of a single core sets the pace; large networks also depend on the
+  CPU cache (the cycles per hop double from k=4 to k=8). Memory rarely limits
+  (about 1 MB per switch); open files do: about 120 switches fit under the usual
+  `ulimit -n` of 1024. The ratios hold roughly everywhere: a P4 switch costs about
+  twice an ns-3 bridge, and CSMA bridge ports about 30 % more than
+  switched-Ethernet ports.
+
 ## Method
 
 | | |

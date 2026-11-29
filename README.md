@@ -197,7 +197,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 | [doc/latency-model.md](doc/latency-model.md) | Target profiles: per-packet latency of a Tofino-like switch, a zero-buffer cut-through switch, learning tables |
 | [doc/traffic-manager.md](doc/traffic-manager.md) | The VOQ + fabric traffic manager |
 | [doc/event-driven-tm-scheduler.md](doc/event-driven-tm-scheduler.md) | How the egress sends the next frame when a port is free |
-| [doc/performance.md](doc/performance.md) | Speed and scale: packets per second of a switch, fat trees, where the time goes, build options |
+| [doc/performance.md](doc/performance.md) | How long a simulation takes and how to estimate it on your machine; packets per second of a switch, fat trees, where the time goes, build options |
 | [doc/p4sim.rst](doc/p4sim.rst) | The model in the format of the ns-3 documentation |
 | [test/Readme.md](test/Readme.md) | The test suites and how to write a test |
 | [doc/TODO.md](doc/TODO.md) | Open design questions, feature gaps and known bugs |
