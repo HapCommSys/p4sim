@@ -22,6 +22,7 @@
 #include "ns3/p4-switch-net-device.h"
 #include "ns3/p4-traffic-manager.h"
 #include "ns3/p4sim-ns3-compat.h"
+#include "ns3/point-to-point-net-device.h"
 #include "ns3/simple-channel.h"
 #include "ns3/simple-net-device.h"
 #include "ns3/switched-ethernet-channel.h"
@@ -661,6 +662,65 @@ BridgePortNoTxEndTestCase::DoRun()
     }
 }
 
+/**
+ * \ingroup p4sim-tests
+ * Devices that cannot be bridge ports, as CheckBridgePort() reports them
+ * (AddBridgePort() ends the simulation with its message): a
+ * SwitchedEthernetHostDevice passes up only the frames for its own address,
+ * so the message points to Attach(); ns-3's PointToPointNetDevice has no
+ * SendFrom(). CSMA, P4 point-to-point and SimpleNetDevice ports pass.
+ */
+class BridgePortRefusedTestCase : public TestCase
+{
+  public:
+    BridgePortRefusedTestCase()
+        : TestCase("Devices that cannot be bridge ports are refused, with what to use instead")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        Ptr<SwitchedEthernetHostDevice> host = CreateObject<SwitchedEthernetHostDevice>();
+        host->SetAddress(Mac48Address::Allocate());
+        std::string message = P4SwitchNetDevice::CheckBridgePort(host);
+        NS_TEST_EXPECT_MSG_NE(message.find("SwitchedEthernetHostDevice cannot be a bridge port"),
+                              std::string::npos,
+                              "Unexpected message: " << message);
+        NS_TEST_EXPECT_MSG_NE(message.find("P4SwitchNetDevice::Attach()"),
+                              std::string::npos,
+                              "Unexpected message: " << message);
+
+        Ptr<PointToPointNetDevice> p2p = CreateObject<PointToPointNetDevice>();
+        p2p->SetAddress(Mac48Address::Allocate());
+        message = P4SwitchNetDevice::CheckBridgePort(p2p);
+        NS_TEST_EXPECT_MSG_NE(message.find("does not support SendFrom"),
+                              std::string::npos,
+                              "Unexpected message: " << message);
+
+        Ptr<Node> a = CreateObject<Node>();
+        Ptr<Node> b = CreateObject<Node>();
+        CsmaHelper csma;
+        P4PointToPointHelper p4p2p;
+        Ptr<SimpleNetDevice> simple = CreateObject<SimpleNetDevice>();
+        simple->SetAddress(Mac48Address::Allocate());
+        std::vector<Ptr<NetDevice>> ports = {csma.Install(NodeContainer(a, b)).Get(0),
+                                             p4p2p.Install(a, b).Get(0),
+                                             simple};
+        for (const Ptr<NetDevice>& port : ports)
+        {
+            NS_TEST_EXPECT_MSG_EQ(P4SwitchNetDevice::CheckBridgePort(port),
+                                  "",
+                                  port->GetInstanceTypeId().GetName() << " was refused");
+        }
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
 static class P4BridgePortTestSuite : public TestSuite
 {
   public:
@@ -681,5 +741,6 @@ static class P4BridgePortTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortSyncDropTestCase(false), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortSyncDropTestCase(true), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortRefusedTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4BridgePortTestSuite;

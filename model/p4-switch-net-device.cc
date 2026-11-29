@@ -27,6 +27,7 @@
 #include "ns3/csma-net-device.h"
 #include "ns3/custom-p2p-net-device.h"
 #include "ns3/enum.h"
+#include "ns3/eth-net-device.h"
 #include "ns3/ethernet-header.h"
 #include "ns3/ethernet-trailer.h"
 #include "ns3/link-framing.h"
@@ -932,13 +933,10 @@ P4SwitchNetDevice::AddBridgePort(Ptr<NetDevice> bridgePort)
     NS_LOG_FUNCTION(this << bridgePort);
     NS_ASSERT_MSG(bridgePort && bridgePort != this, "AddBridgePort: invalid device");
     NS_ASSERT_MSG(m_node, "AddBridgePort: add the switch device to its node first");
-    if (!Mac48Address::IsMatchingType(bridgePort->GetAddress()))
+    std::string problem = CheckBridgePort(bridgePort);
+    if (!problem.empty())
     {
-        NS_FATAL_ERROR("Device does not support EUI-48 addresses: cannot be a bridge port.");
-    }
-    if (!bridgePort->SupportsSendFrom())
-    {
-        NS_FATAL_ERROR("Device does not support SendFrom: cannot be a bridge port.");
+        NS_FATAL_ERROR(problem);
     }
     if (m_address == Mac48Address())
     {
@@ -984,6 +982,28 @@ P4SwitchNetDevice::AddBridgePort(Ptr<NetDevice> bridgePort)
     }
     NS_LOG_INFO("Added " << bridgePort->GetInstanceTypeId().GetName() << " as bridge port "
                          << port);
+}
+
+std::string
+P4SwitchNetDevice::CheckBridgePort(Ptr<NetDevice> device)
+{
+    if (!Mac48Address::IsMatchingType(device->GetAddress()))
+    {
+        return "Device does not support EUI-48 addresses: cannot be a bridge port.";
+    }
+    if (!device->SupportsSendFrom())
+    {
+        return "Device does not support SendFrom: cannot be a bridge port.";
+    }
+    // It passes up only the frames for its own address, and with their
+    // Ethernet header (SwitchedEthernetHostDevice::ReceiveFrame())
+    if (DynamicCast<SwitchedEthernetHostDevice>(device))
+    {
+        return "A SwitchedEthernetHostDevice cannot be a bridge port: it passes up only the "
+               "frames for its own address. Connect the switch to its SwitchedEthernetChannel "
+               "with P4SwitchNetDevice::Attach() instead.";
+    }
+    return "";
 }
 
 uint32_t
