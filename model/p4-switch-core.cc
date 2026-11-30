@@ -777,6 +777,7 @@ P4SwitchCore::TrySwap()
         NS_ABORT_MSG_IF(!m_programFeatures->Load(config, &error),
                         "Switch " << m_p4SwitchId << ": " << error);
     }
+    ProgramSwapped();
     NS_LOG_INFO("Switch " << m_p4SwitchId << " swapped its P4 program; " << m_heldFrames.size()
                           << " held frames enter the pipeline");
     std::deque<HeldFrame> held;
@@ -1793,6 +1794,11 @@ void
 P4SwitchCore::swap_notify_()
 {
     NS_LOG_FUNCTION("P4 switch has been notified of a config swap.");
+}
+
+void
+P4SwitchCore::ProgramSwapped()
+{
 }
 
 void

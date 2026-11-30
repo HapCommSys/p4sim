@@ -158,6 +158,14 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# Weighted fair queueing: STFQ ranks from the P4 program, served by one PIFO per
+# output port (QueueScheduler ns3::P4PifoScheduler)
+build_lib_example(
+  NAME p4-pifo-stfq
+  SOURCE_FILES p4-pifo-stfq.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # What makes up the one-way delay through a P4 switch
 build_lib_example(
   NAME p4-latency

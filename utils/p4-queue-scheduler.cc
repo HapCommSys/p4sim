@@ -26,6 +26,12 @@ P4QueueScheduler::GetTypeId()
     return tid;
 }
 
+std::string
+P4QueueScheduler::GetRankFieldName() const
+{
+    return "";
+}
+
 TypeId
 P4StrictPriorityScheduler::GetTypeId()
 {

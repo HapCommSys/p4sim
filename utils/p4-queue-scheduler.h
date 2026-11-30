@@ -15,6 +15,7 @@
 
 #include <bm/bm_sim/packet.h>
 #include <memory>
+#include <string>
 
 namespace ns3
 {
@@ -27,6 +28,7 @@ namespace ns3
 struct P4QueueMetadata
 {
     uint32_t priority{0}; ///< standard_metadata.priority
+    uint64_t rank{0};     ///< the rank field (GetRankFieldName()); 0 if the scheduler names none
 };
 
 /**
@@ -66,6 +68,14 @@ class P4QueueScheduler : public Object
      * \param nbPriorities the values of standard_metadata.priority (8 for v1model)
      */
     virtual void Configure(uint32_t switchId, size_t capacity, size_t nbPriorities) = 0;
+
+    /**
+     * \brief The field of the P4 program's user metadata that the switch reads
+     * into P4QueueMetadata::rank, by its name ("rank" for meta.rank) or its full
+     * name ("metadata_t.rank"); the switch looks it up when it loads a program
+     * \return the name; empty (the default) if the scheduler reads no rank
+     */
+    virtual std::string GetRankFieldName() const;
 
     /**
      * \brief The packets that a packet with \p meta finds in its queue (enq_qdepth);

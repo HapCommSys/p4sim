@@ -20,6 +20,8 @@
 
 #include "ns3/p4-core-v1model.h"
 
+#include "p4-switch-net-device.h"
+
 #include "ns3/boolean.h"
 #include "ns3/data-rate.h"
 #include "ns3/p4-switch-net-device.h"
@@ -29,12 +31,13 @@
 #include "ns3/simulator.h"
 #include "ns3/switched-ethernet-channel.h"
 #include "ns3/uinteger.h"
-#include "p4-switch-net-device.h"
 
 #include <cstdint>
 #include <fstream> // tracing info to file
+#include <json/json.h>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 NS_LOG_COMPONENT_DEFINE("P4CoreV1model");
 
@@ -182,6 +185,8 @@ P4CoreV1model::start_and_return_()
 {
     NS_LOG_FUNCTION("Switch ID: " << m_p4SwitchId << " start");
     CheckQueueingMetadata();
+    ResolveRankField();
+    m_started = true;
 
     // Event-driven scheduler: no periodic polling timer is started here.
     // Dequeue events will be scheduled on-demand by ScheduleEgressIfNeeded()
@@ -229,6 +234,12 @@ P4CoreV1model::swap_notify_()
 {
     NS_LOG_FUNCTION("p4_switch has been notified of a config swap");
     CheckQueueingMetadata();
+}
+
+void
+P4CoreV1model::ProgramSwapped()
+{
+    ResolveRankField(); // the new program may name it differently
 }
 
 void
@@ -849,6 +860,10 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     meta.priority = phv->has_field("intrinsic_metadata.priority")
                         ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
                         : 0u;
+    if (!m_rankField.empty())
+    {
+        meta.rank = phv->get_field(m_rankField).get<uint64_t>();
+    }
 
     if (m_enableQueueingMetadata)
     {
@@ -1025,6 +1040,9 @@ P4CoreV1model::SetQueueScheduler(Ptr<P4QueueScheduler> scheduler)
 {
     NS_LOG_FUNCTION(this << scheduler);
     NS_ABORT_MSG_IF(!scheduler, "Switch ID " << m_p4SwitchId << ": no queue scheduler");
+    NS_ABORT_MSG_IF(m_started,
+                    "Switch ID " << m_p4SwitchId
+                                 << ": SetQueueScheduler() after the switch has started");
     scheduler->Configure(m_p4SwitchId, m_queueBufferSize, m_nbQueuesPerPort);
     m_queueScheduler = scheduler;
 }
@@ -1033,6 +1051,103 @@ Ptr<P4QueueScheduler>
 P4CoreV1model::GetQueueScheduler() const
 {
     return m_queueScheduler;
+}
+
+const std::string&
+P4CoreV1model::GetRankField() const
+{
+    return m_rankField;
+}
+
+void
+P4CoreV1model::ResolveRankField()
+{
+    m_rankField.clear();
+    std::string name = m_queueScheduler->GetRankFieldName();
+    if (name.empty())
+    {
+        return;
+    }
+    std::string error = FindRankField(get_config(), name, &m_rankField);
+    NS_ABORT_MSG_IF(!error.empty(),
+                    "Switch ID " << m_p4SwitchId << ": "
+                                 << m_queueScheduler->GetInstanceTypeId().GetName() << ": "
+                                 << error);
+    NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": the rank is " << m_rankField);
+}
+
+std::string
+P4CoreV1model::FindRankField(const std::string& config,
+                             const std::string& rankName,
+                             std::string* field)
+{
+    // P4c puts the fields of the user metadata into the header "scalars", named
+    // "<struct type>.<field>" (meta.rank of a struct metadata_t: metadata_t.rank),
+    // next to its temporaries (tmp_0, ...), which have no dot
+    Json::Value root;
+    Json::CharReaderBuilder reader;
+    std::string errors;
+    std::istringstream stream(config);
+    if (!Json::parseFromStream(reader, stream, &root, &errors))
+    {
+        return "cannot read the P4 program: " + errors;
+    }
+    std::string scalarsType;
+    for (const Json::Value& header : root["headers"])
+    {
+        if (header["name"].asString() == "scalars")
+        {
+            scalarsType = header["header_type"].asString();
+        }
+    }
+    std::vector<std::pair<std::string, int>> matches; // name, bits
+    std::string fields;                               // the metadata fields, for the message
+    const std::string suffix = "." + rankName;
+    for (const Json::Value& type : root["header_types"])
+    {
+        if (type["name"].asString() != scalarsType)
+        {
+            continue;
+        }
+        for (const Json::Value& f : type["fields"])
+        {
+            std::string name = f[0].asString();
+            if (name.find('.') == std::string::npos)
+            {
+                continue; // a temporary or padding
+            }
+            fields += (fields.empty() ? "" : ", ") + name;
+            bool endsWith = name.size() > suffix.size() &&
+                            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+            if (name == rankName || endsWith)
+            {
+                matches.emplace_back(name, f[1].asInt());
+            }
+        }
+    }
+    if (matches.empty())
+    {
+        return "the P4 program has no metadata field \"" + rankName +
+               "\" for the rank (RankField); its metadata fields: " +
+               (fields.empty() ? std::string("none") : fields);
+    }
+    if (matches.size() > 1)
+    {
+        std::string names;
+        for (const auto& m : matches)
+        {
+            names += (names.empty() ? "" : ", ") + m.first;
+        }
+        return "several metadata fields match RankField \"" + rankName + "\": " + names +
+               "; give the full name";
+    }
+    if (matches[0].second > 64)
+    {
+        return "the rank field " + matches[0].first + " has " + std::to_string(matches[0].second) +
+               " bits, at most 64";
+    }
+    *field = "scalars." + matches[0].first;
+    return "";
 }
 
 // ---------------------------------------------------------------------------

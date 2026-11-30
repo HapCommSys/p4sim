@@ -82,6 +82,11 @@ line (bridge ports only, the old timing model) and gets no more changes.
   v1model only. PSA keeps its own copy of the strict-priority queues
   (`P4CorePsa::egress_buffer`); proposal: give it a `P4QueueScheduler` too. The
   VOQ + fabric traffic manager is a path of its own and stays apart.
+  - Next for PIFOs: more rank examples (LAS, EDF, and the approximations SP-PIFO
+    and AIFO on priority queues), then PIFO trees for hierarchical scheduling,
+    which need a rank per level (`P4QueueMetadata` holds one).
+  - A `P4QueueDisc` (P4 in an ns-3 queue disc, for NICs and hosts) waits for a
+    test with a P4 SmartNIC.
 - **The pipeline core** (`P4SwitchArch` 3) ignores `mcast_grp`, clones,
   resubmit and recirculation: a v1model program that floods (L2 learning, for
   example) sends nothing. It warns on stderr, once per switch for each of them.

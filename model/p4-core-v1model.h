@@ -75,6 +75,7 @@ class P4CoreV1model : public P4SwitchCore
                       uint16_t protocol,
                       const Address& destination) override;
     void swap_notify_() override;
+    void ProgramSwapped() override;
     void start_and_return_() override;
     void reset_target_state_() override;
     void HandleIngressPipeline() override;
@@ -136,14 +137,33 @@ class P4CoreV1model : public P4SwitchCore
      * @brief Replace the output queues by those of \p scheduler (the QueueScheduler
      * attribute of P4SwitchNetDevice), which this function configures with
      * QueueBufferSize and the number of priorities. Call it before the flow table
-     * sets queue depths or rates, and before packets arrive. The default is a
-     * P4StrictPriorityScheduler.
+     * sets queue depths or rates, and before the switch starts. The default is a
+     * P4StrictPriorityScheduler. If the scheduler names a rank field
+     * (P4QueueScheduler::GetRankFieldName()), the switch looks it up when it starts
+     * and after a program swap, and reads it into each packet's P4QueueMetadata.
      * @param scheduler the scheduler
      */
     void SetQueueScheduler(Ptr<P4QueueScheduler> scheduler);
 
     /// @brief The scheduler of the output queues
     Ptr<P4QueueScheduler> GetQueueScheduler() const;
+
+    /// @brief The rank field's name in the PHV ("scalars.<struct type>.<field>"),
+    ///        once the switch has started; empty if the scheduler reads no rank
+    const std::string& GetRankField() const;
+
+    /**
+     * @brief Find the rank field in a P4 program
+     * @param config the BMv2 JSON of the program
+     * @param rankName the name: "rank" finds "<struct type>.rank" of the user
+     *        metadata, the full name "<struct type>.rank" that field alone
+     * @param field gets its name in the PHV, "scalars.<struct type>.rank"
+     * @return an error message (no such field, several, more than 64 bits);
+     *         empty if \p field is set
+     */
+    static std::string FindRankField(const std::string& config,
+                                     const std::string& rankName,
+                                     std::string* field);
 
   protected:
     /**
@@ -167,6 +187,12 @@ class P4CoreV1model : public P4SwitchCore
 
     size_t m_queueBufferSize;               ///< QueueBufferSize: capacity of an output queue
     Ptr<P4QueueScheduler> m_queueScheduler; ///< the output queues and their scheduler
+    std::string m_rankField; ///< the rank field in the PHV, if the scheduler reads one
+    bool m_started{false};   ///< start_and_return_() has run
+
+    /// Look up the scheduler's rank field in the loaded program; end the
+    /// simulation if the program has none
+    void ResolveRankField();
 
     /**
      * @brief Put \p packet into the input buffer and let the ingress pipeline
