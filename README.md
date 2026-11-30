@@ -37,7 +37,7 @@ A `P4SwitchNetDevice` runs a P4 program on BMv2 inside the simulation. The figur
    - **Bridge ports** (left) are ordinary ns-3 devices of the switch's node, such as a CSMA or a P4 point-to-point device. They connect the switch most easily to other ns-3 modules and devices, and the topology reader builds its networks with them. P4sim 1.x had only these.
 2. **The pipeline.** `P4SwitchCore` runs the program on BMv2 (v1model, PSA, PNA or the pipeline core): input buffer, parser and ingress, traffic manager, egress and deparser, and an optional transfer buffer. Each stage has its attributes (see [Switch Parameters](#switch-parameters)); not every architecture has every stage.
 3. **Event-driven egress.** A port takes its next frame from the traffic manager when it has sent the last one, so a congested port sends back to back at its line rate.
-4. **The control plane.** At start-up, the runtime CLI of the architecture runs the flow-table file (`FlowTablePath`) through the switch's Thrift server. During the simulation, `P4Controller` changes tables, counters, meters, registers and mirroring sessions through `P4RuntimeApi`, learns from `digest()` records and swaps the P4 program.
+4. **The control plane.** At start-up, the switch runs the flow-table file (`FlowTablePath`), commands of the runtime CLI of its architecture, in the process, as the CLI would (`FlowTableLoader`). During the simulation, `P4Controller` changes tables, counters, meters, registers and mirroring sessions through `P4RuntimeApi`, learns from `digest()` records and swaps the P4 program.
 
 The figure is an editable draw.io SVG: open [doc/figures/p4sim-architecture.drawio.svg](doc/figures/p4sim-architecture.drawio.svg) in [draw.io](https://www.drawio.com/) to change it.
 
@@ -120,7 +120,9 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | Attribute | Description |
 |---|---|
 | `JsonPath` | Path to the compiled P4 program (JSON) |
-| `FlowTablePath` | Path to the flow-table file, run in the runtime CLI of the architecture at start-up |
+| `FlowTablePath` | Path to the flow-table file, commands of the runtime CLI of the architecture, run at start-up |
+| `FlowTableLoader` | `Auto` (default): run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI, with a warning (once per command). `Cli`: always the CLI, a Python program per switch, much slower ([doc/switch.md](doc/switch.md#pipeline-and-queues-of-the-switch)) |
+| `StartThriftServer` | Start the Thrift server of the switch at start-up, for a runtime CLI of your own (`ThriftPort`); default false. The CLI that runs a flow table starts it anyway |
 | `P4SwitchArch` | Architecture: 0 V1model, 1 PSA, 2 PNA, 3 Pipeline |
 | `SwitchRate` | v1model and PSA: packet rate of the whole P4 pipeline, in packets per second; 0 (default) = no limit |
 | `PipelineDelay` | Latency of every packet in the P4 pipeline; 0 (default) = none |
@@ -131,7 +133,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | `EnableVoqFabric` | v1model: use the VOQ + fabric traffic manager instead of the output queues ([doc/traffic-manager.md](doc/traffic-manager.md)) |
 | `EnableSwap` | Allow swapping the P4 program at run time (`load_new_config` and `swap_configs` of the runtime CLI, or `P4Controller`). The swap waits until the switch holds no packet (PNA: except those in its output queues) |
 | `BmLogLevel` | Level of the BMv2 pipeline log in `/tmp/bmv2-<thrift port>-pipeline.log.txt`, `trace` to `off`. `off` (default) writes none; `trace` logs every step of every packet, which helps to debug a P4 program but slows the simulation down |
-| `ThriftPort` | Thrift port of the runtime CLI. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
+| `ThriftPort` | Thrift port of the runtime CLI; its server starts with `StartThriftServer` or when a runtime CLI first runs on the switch. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
 | `TargetProfile` | A target profile ([doc/latency-model.md](doc/latency-model.md)): `tofino-like` (per-packet latency by Models A and B, store-and-forward), `cut-through-reference` (a zero-buffer cut-through switch), or a JSON file. Replaces `PipelineDelay` for the packets that pass the ingress; empty (default) = none |
 | `LearningTable`, `LearningAction`, `ControlPlaneDelay` | A table that the switch fills from the program's digests, with the profile's capacity, eviction, aging and learning path |
 | `ChannelType`, `EnableTracing` | Deprecated, no effect; removed in the next major version. Trace packets with the trace sources of the devices (`MacTx`, `MacRx`, ...), `PacketSink` or `FlowMonitor` |
@@ -209,14 +211,14 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 - `SwitchRate` models only the throughput of the P4 pipeline, not its per-packet latency: a packet that finds the pipeline idle passes it without delay. Use `PipelineDelay` or a `TargetProfile` for the latency.
 - Every device stores a frame completely before it forwards it, except a switch with the `cut-through-reference` profile (v1model, switched-Ethernet ports, no buffer). P4sim does not model the stages of a hardware pipeline; the `tofino-like` profile gives the latency of Tofino's ingress pipeline by a published linear model ([doc/latency-model.md](doc/latency-model.md)).
 - ns-3.39 to ns-3.49; tested with ns-3.39 and ns-3.49.
-- PNA has no Thrift service of its own: its `FlowTablePath` runs in BMv2's generic `bm_CLI`, which has the table commands but not the time commands of `pna_nic_CLI`.
+- PNA has no Thrift service of its own: its `FlowTablePath` holds commands of BMv2's generic `bm_CLI`, which has the table commands but not the time commands of `pna_nic_CLI`.
 - PSA and PNA programs give no digest records, as BMv2's `psa_switch` and `pna_nic` give none.
 - PSA and PNA programs can use the externs `Counter`, `Meter`, `Hash`, `InternetChecksum` and `Random` (BMv2's, in [utils/psa_externs](utils/psa_externs)). p4c does not compile `DirectCounter` and `DirectMeter`, or a `Counter` in a PNA program, for BMv2 yet. Their meters measure simulation time, as `meter.execute_meter()` of v1model does.
 - PNA has no `recirculate()` and no `mirror_packet()`, as BMv2's `pna_nic` has neither: a PNA program that calls one is rejected when the switch loads it.
 - v1model direct meters (`direct_meter`) count wall-clock time, as BMv2 runs them; `meter.execute_meter()` counts simulation time ([doc/switch.md](doc/switch.md#time-and-random-numbers-in-the-p4-program)).
 - The pipeline core (`P4SwitchArch` 3) has no output queue: a congested port can lose frames. It has no packet replication engine either: multicast (`mcast_grp`), clones, resubmit and recirculation have no effect, and the frame goes to `egress_spec` only. The switch warns on stderr, once for each of them, when the P4 program asks for one.
-- Each switch keeps 8 file descriptors open: with the usual limit of 1024, about 120 switches fit in one simulation; raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
-- The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
+- Each switch keeps 3 file descriptors open, 8 once its Thrift server runs: with the usual limit of 1024, about 330 switches fit in one simulation (120 with the server); raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
+- The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. It starts with `StartThriftServer` or with the first runtime CLI that runs on the switch (`FlowTableLoader` `Cli`, a flow table that needs the CLI, `P4SwitchCore::ExecuteCliCommands()`). BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
 
 [doc/TODO.md](doc/TODO.md) has the details and the other open items.
 

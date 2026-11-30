@@ -394,6 +394,14 @@ class P4SwitchNetDevice : public NetDevice
     // -----------------------------------------------------------------------
     // P4 program configuration
     // -----------------------------------------------------------------------
+
+    /// How the switch runs the commands of its flow table (the FlowTableLoader attribute)
+    enum FlowTableLoader
+    {
+        FLOW_TABLE_AUTO, //!< in the process (P4FlowTableLoader), else the runtime CLI
+        FLOW_TABLE_CLI,  //!< always the runtime CLI
+    };
+
     void SetJsonPath(const std::string& jsonPath);
     std::string GetJsonPath() const;
     void SetFlowTablePath(const std::string& flowTablePath);
@@ -555,6 +563,8 @@ class P4SwitchNetDevice : public NetDevice
 
     std::string m_jsonPath;
     std::string m_flowTablePath;
+    FlowTableLoader m_flowTableLoader{FLOW_TABLE_AUTO}; //!< "FlowTableLoader" attribute
+    bool m_startThriftServer{false};                    //!< "StartThriftServer" attribute
     std::string m_bmLogLevel; //!< BMv2 log level ("trace" ... "off")
     uint16_t m_thriftPort;    //!< Requested Thrift port, 0 = automatic
 

@@ -1005,6 +1005,24 @@ P4CoreV1model::SetAllEgressQueueRates(const uint64_t rate_pps)
     return 0;
 }
 
+size_t
+P4CoreV1model::GetNQueuesPerPort() const
+{
+    return m_nbQueuesPerPort;
+}
+
+size_t
+P4CoreV1model::GetEgressPriorityQueueDepth(size_t port, size_t priority) const
+{
+    return egress_buffer.get_capacity(port, priority);
+}
+
+uint64_t
+P4CoreV1model::GetEgressPriorityQueueRate(size_t port, size_t priority) const
+{
+    return egress_buffer.get_rate(port, priority);
+}
+
 // ---------------------------------------------------------------------------
 // VOQ + fabric Traffic Manager (opt-in) integration
 // ---------------------------------------------------------------------------

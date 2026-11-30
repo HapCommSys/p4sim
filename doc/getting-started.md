@@ -58,7 +58,8 @@ replies     to 0  to 1  to 2
 
 A flow table holds commands of `simple_switch_CLI` (v1model), `psa_switch_CLI` (PSA) or
 `bm_CLI` (PNA), one per line; empty lines and lines that start with `#` are skipped.
-P4sim prints each command that fails, with its file and line, and continues:
+P4sim runs them in the process, as the CLI would ([switch.md](switch.md#pipeline-and-queues-of-the-switch)),
+prints each command that fails, with its file and line and the CLI's message, and continues:
 
 ```
 my-switch/my.txt:3: table_add dmac foward 00:00:00:00:00:02 => 1

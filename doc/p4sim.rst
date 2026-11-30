@@ -27,9 +27,10 @@ Design
 
 A ``P4SwitchNetDevice`` is an |ns3| ``NetDevice`` that forwards frames with a P4
 program.  Each switch loads a P4 program compiled for BMv2 (JSON) and, at
-start-up, runs a flow-table file with the runtime CLI of its architecture
-(``simple_switch_CLI``, ``psa_switch_CLI``, or ``bm_CLI`` for PNA) on its own
-Thrift port.  BMv2 is
+start-up, runs a flow-table file with commands of the runtime CLI of its
+architecture (``simple_switch_CLI``, ``psa_switch_CLI``, or ``bm_CLI`` for PNA),
+in the process (``P4FlowTableLoader``) or in the CLI itself, on its own Thrift
+port (attribute ``FlowTableLoader``).  BMv2 is
 linked as a library: the parser, the match-action tables, the externs and the
 deparser are those of BMv2, while |ns3| provides the ports, the queues and the
 time.
@@ -106,7 +107,9 @@ architecture.  It calls the BMv2 runtime API of the switch through
 of the switch and the digest callback of ``P4Controller``, so that a controller
 in the simulation can learn from them; the example ``p4-l2-learning`` does.  The runtime CLIs of
 BMv2 connect to the Thrift port of a switch (attribute ``ThriftPort``; by
-default the first free port from ``$P4SIM_THRIFT_PORT_BASE``, 9090).
+default the first free port from ``$P4SIM_THRIFT_PORT_BASE``, 9090), whose
+server starts with the attribute ``StartThriftServer`` or when a runtime CLI
+first runs on the switch.
 
 The main classes are:
 
@@ -141,9 +144,9 @@ Scope and Limitations
   (``patches/bmv2-spdlog-cxx20.patch``).
 * The P4 program sees every frame, ARP included, and must forward it; the
   example programs do.
-* PNA has no Thrift service of its own: its ``FlowTablePath`` runs in BMv2's
-  generic ``bm_CLI``, which has the table commands but not the time commands of
-  ``pna_nic_CLI``.
+* PNA has no Thrift service of its own: its ``FlowTablePath`` holds commands of
+  BMv2's generic ``bm_CLI``, which has the table commands but not the time
+  commands of ``pna_nic_CLI``.
 * PSA and PNA programs give no digest records, as BMv2's ``psa_switch`` and
   ``pna_nic`` give none.
 * PSA and PNA programs can use the externs ``Counter``, ``Meter``, ``Hash``,
@@ -157,8 +160,10 @@ Scope and Limitations
   (``mcast_grp``), clones, resubmit and recirculation have no effect, and the
   frame goes to ``egress_spec`` only.  The switch warns on stderr, once for
   each of them, when the P4 program asks for one.
-* The Thrift server of a switch runs in its own thread.  Use the runtime CLIs
-  before and after the simulation, and ``P4Controller`` during it.  BMv2 cannot
+* The Thrift server of a switch runs in its own thread.  It starts with
+  ``StartThriftServer`` or with the first runtime CLI that runs on the switch.
+  Use the runtime CLIs before and after the simulation, and ``P4Controller``
+  during it.  BMv2 cannot
   stop the server, so the Thrift port of a destroyed switch stays open; it
   answers every call with an error.
 
@@ -271,7 +276,13 @@ Attributes of ``ns3::P4SwitchNetDevice``:
      - Path to the compiled P4 program (JSON)
    * - ``FlowTablePath``
      - empty
-     - Path to the flow-table file, run with the runtime CLI at start-up
+     - Path to the flow-table file, commands of the runtime CLI, run at start-up
+   * - ``FlowTableLoader``
+     - Auto
+     - ``Auto``: run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI. ``Cli``: always the CLI
+   * - ``StartThriftServer``
+     - false
+     - Start the Thrift server of the switch at start-up, for a runtime CLI of your own; the CLI that runs a flow table starts it anyway
    * - ``P4SwitchArch``
      - 0
      - Architecture: 0 V1model, 1 PSA, 2 PNA, 3 Pipeline
@@ -301,7 +312,7 @@ Attributes of ``ns3::P4SwitchNetDevice``:
      - Level of the BMv2 pipeline log in ``/tmp/bmv2-<thrift port>-pipeline.log.txt``; ``off`` writes none, ``trace`` logs every packet and is slower
    * - ``ThriftPort``
      - 0
-     - Thrift port of the runtime CLI; 0 picks the first free port
+     - Thrift port of the runtime CLI (the server starts with ``StartThriftServer`` or the first CLI that runs on the switch); 0 picks the first free port
    * - ``EnableSwap``
      - false
      - Swapping the P4 program at run time; the swap waits until the switch holds no packet (PNA: except those in its output queues)
@@ -411,8 +422,8 @@ Troubleshooting
 * If a simulation ends with "failed to load P4 JSON" or "cannot open the flow
   table", check that the file is in ``contrib/p4sim/examples/p4src/`` of the
   ns-3 tree that you built.
-* P4sim prints each command of a flow table that the runtime CLI rejects, with
-  the file and the line, and goes on.
+* P4sim prints each command of a flow table that fails, with the file, the line
+  and the message of the runtime CLI, and goes on.
 * BMv2 writes no pipeline log by default. To see how a P4 program handles
   each packet, set ``BmLogLevel`` to ``trace`` (for example with
   ``--ns3::P4SwitchNetDevice::BmLogLevel=trace``); the log slows long
@@ -421,7 +432,7 @@ Troubleshooting
 Validation
 **********
 
-The module has 22 test suites with 192 test cases, from unit tests of
+The module has 23 test suites with 240 test cases, from unit tests of
 single classes to packet tests that send frames through a switch and check the
 frames that leave it (``p4-packet``, with test files in the format of p4c's
 STF).  Among them:
@@ -433,6 +444,8 @@ STF).  Among them:
   links.
 * ``p4-traffic-manager`` -- the VOQ + fabric traffic manager.
 * ``p4-controller`` -- ``P4Controller`` and the runtime CLIs.
+* ``p4-flow-table-loader`` -- the in-process flow-table loader gives the same
+  switch and the same errors as the runtime CLIs.
 * ``p4-digest`` -- the records of ``digest()``, and L2 learning with
   ``P4Controller``.
 * ``p4-config-swap`` -- swapping the P4 program at run time.

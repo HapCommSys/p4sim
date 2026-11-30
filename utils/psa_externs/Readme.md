@@ -41,8 +41,9 @@ The runtime API reaches these counters and meters by their names, as in
 BMv2's `psa_switch` (`P4SwitchCore::read_counters()` and the other counter and
 meter calls): `counter_read` or `meter_array_set_rates` in the flow-table file
 of a PSA switch (`psa_switch_CLI`), and `P4RuntimeApi` / `P4Controller` on PSA
-and PNA. The flow-table file of a PNA switch runs in `bm_CLI`, which does not
-know these meters.
+and PNA. The flow-table file of a PNA switch holds `bm_CLI` commands, and
+`bm_CLI` does not know these meters (also when P4sim runs the file in the
+process).
 
 Not available, because p4c does not compile them for BMv2:
 - `DirectCounter` and `DirectMeter` in PSA programs: p4c 1.2.5.17 leaves a

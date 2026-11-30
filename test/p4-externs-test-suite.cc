@@ -49,6 +49,9 @@ class ExternSwitch
         sw->SetAttribute("P4SwitchArch", UintegerValue(arch));
         sw->SetAttribute("JsonPath", StringValue(json));
         sw->SetAttribute("FlowTablePath", StringValue(flowTable));
+        // The runtime CLI runs the flow table (p4-flow-table-loader compares the
+        // in-process loader with it)
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli"));
         switchNode->AddDevice(sw);
         for (uint32_t i = 0; i < N_PORTS; i++)
         {

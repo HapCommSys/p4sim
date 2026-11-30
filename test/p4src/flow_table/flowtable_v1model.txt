@@ -1,0 +1,174 @@
+# Every command, match kind and value format of the in-process flow-table loader,
+# and the errors of simple_switch_CLI, for flow_table_v1model.json. The
+# p4-flow-table-loader suite runs this file in simple_switch_CLI and in the
+# process and compares the switches and the errors.
+
+# Default actions
+table_set_default t_exact MyIngress.noop
+table_set_default MyIngress.t_lpm drop
+table_set_default t_keyless forward 7
+table_set_default t_range forward 0x1ff
+table_set_default t_exact noop
+table_set_default t_const_default forward 1
+table_set_default t_lpm forward
+table_set_default t_lpm nosuch
+table_set_default t_lpm
+table_set_default t_lpm6 forward 1:2
+
+# Exact: IPv4, MAC, IPv6, decimal, hex, binary, octal, underscores, signs, validity
+table_add t_exact set_all 10.0.0.1 00:00:00:00:00:01 2001:db8::1 1 1 0x0102030405060708ff 0xabc 1 => 10.0.0.2 aa:bb:cc:dd:ee:ff ::1 2 1 0xff 12
+table_add t_exact set_all 0x0a000003 0x000000000003 0x20010db8000000000000000000000003 0b11 0 4722366482869645213695 4095 0 => 167772164 1:2:3:4:5:6 1:2:3:4:5:6:7:8 0o7 0 1_000 -5
+table_add t_exact MyIngress.set_all 010.000.000.005 0X0A:0b:C:d:E:f fe80:: 0x1_ff 1 0 0 1 => 255.255.255.255 ff:ff:ff:ff:ff:ff ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 511 1 4722366482869645213695 +4095
+table_add t_exact drop 10.0.0.6 00:00:00:00:00:06 :: 0 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.11 00:00:00:00:00:0b ::b 512 2 0 0 2 =>
+table_add t_exact MyIngress.noop 10.0.0.17 00:00:00:00:00:11 ::11 -1 0 0 0 0 =>
+table_add t_exact noop 10.0.0.7 00:00:00:00:00:07 ::7 0 0 0 0 0
+table_add t_exact MyIngress.noop 10.0.0.7 00:00:00:00:00:07 ::7 0 0 0 0 0
+table_add t_exact MyIngress.noop 10.0.0.8 00:00:00:00:00:08 2001:db8:::1 0 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.9 00:00:00:00:09 ::9 0 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0 00:00:00:00:00:0a ::a 0 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.12 00:00:00:00:00:0c ::c 0 0 4722366482869645213696 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.13 00:00:00:00:00:0d ::d 0 0 0x1g 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.14 00:00:00:00:00:0e ::e 010 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.18 00:00:00:00:00:12 ::12 1__0 0 0 0 0 =>
+table_add t_exact MyIngress.noop 10.0.0.19 00:00:00:00:00:13 ::13 _1 0 0 0 0 =>
+table_add t_exact set_all 10.0.0.15 00:00:00:00:00:0f ::f 0 0 0 0 0 => 10.0.0.1 00:00:00:00:00:01 ::1 1 1 1
+table_add t_exact set_all 10.0.0.16 00:00:00:00:00:10 ::g 0 0 0 0 0 => 10.0.0.1 00:00:00:00:00:01 ::1 1 1 1 x
+table_add t_exact drop 10.0.0.6 00:00:00:00:00:06 :: 0 0 0 0 0 =>
+
+# LPM (with entry timeouts)
+table_add t_lpm forward 10.0.0.0/8 => 1
+table_add t_lpm forward 10.1.0.0/16 => 2
+table_add MyIngress.t_lpm MyIngress.forward 0x0a020000/24 => 0x3
+table_add t_lpm mcast 224.0.0.0/4 => 1
+table_add t_lpm drop 0.0.0.0/0 =>
+table_add t_lpm NoAction 1.1.1.2/32 =>
+table_add t_lpm forward 10.9.0.0/+16 => 9
+   table_add t_lpm forward 10.6.0.0/16 => 6
+table_add t_lpm forward 10.0.0.0 => 1
+table_add t_lpm forward 10.0.0.0/8/8 => 1
+table_add t_lpm forward 10.0.0/8 => 1
+table_add t_lpm forward 10.0.0.0/8 => 1 2
+table_add t_lpm forward 10.3.0.0/16 => 0x10000
+table_add t_lpm forward 10.3.0.0/16 => abc
+table_add t_lpm forward 10.0.0.0/8 => 1
+table_add t_lpm forward 10.5.0.0/16 => 1 # a comment after a command is no comment
+table_add t_lpm no_such_action 1.1.1.1/32 => 1
+table_add t_lpm
+table_add t_lpm forward
+table_set_timeout t_lpm 0 1000
+table_set_timeout MyIngress.t_lpm 1 2500
+table_set_timeout t_lpm6 0 100
+table_set_timeout t_lpm x 100
+table_set_timeout t_lpm 0 1.5
+table_set_timeout t_lpm 99 100
+table_set_timeout t_lpm 0
+table_add t_lpm6 forward 2001:db8::/32 0x86dd => 4
+table_add t_lpm6 forward ::/0 0x86dd => 5
+table_add t_lpm6 forward 2001:db8:0:0:0:0:0:1/128 34525 => 6
+table_add t_lpm6 forward 1:2:3:4:5:6:7::/112 0x86dd => 7
+table_add t_lpm6 forward 2001:DB8:ABCD::/48 0x86dd => 8
+table_add t_lpm6 forward 0x20010db8000000000000000000000000/33 0x86dd => 9
+table_add t_lpm6 forward 12345::/16 0x86dd => 1
+table_add t_lpm6 forward 1:2:3:4:5:6:7:8:9/128 0x86dd => 1
+table_add t_lpm6 forward :1:2:3:4:5:6:7/128 0x86dd => 1
+table_add t_lpm6 forward 1:2:3:4:5:6:7:8::/128 0x86dd => 1
+
+# Ternary and optional (priority last)
+table_add t_ternary forward 10.0.0.0&&&255.0.0.0 00:00:00:00:00:00&&&00:00:00:00:00:00 64&&&0xff 0x0800 => 1 10
+table_add t_ternary forward 0x0a000000&&&0xff000000 0&&&0 0&&&0 0x0800 => 2 20
+table_add t_ternary drop 10.1.0.0&&&255.255.0.0 1:2:3:4:5:6&&&ff:ff:ff:ff:ff:ff 0&&&0 2048 => -3
+table_add t_ternary drop 10.2.0.0&&&255.255.0.0 0&&&0 0&&&0 2048 => +7
+table_add t_ternary drop 10.3.0.0&&&&255.255.0.0 0&&&0 0&&&0 2048 => 8
+table_add t_ternary forward 1&&&1 0&&&0 0&&&0 0x0800 => 1 x
+table_add t_ternary forward 1 0&&&0 0&&&0 0x0800 => 1 5
+table_add t_ternary forward 10.0.0.0&&&255.0.0.0 00:00:00:00:00:00&&&00:00:00:00:00:00 64&&&0xff 0x0800 => 1 10
+table_add t_ternary forward 10.4.0.0&&&255.255.0.0 0&&&0 0&&&0 0x0800 1
+
+# Range (priority last)
+table_add t_range forward 0->1023 6 => 1 1
+table_add t_range forward 1024->0xffff 17 => 2 2
+table_add t_range drop 80->80 6 => 3
+table_add t_range drop 100->50 6 => 4
+table_add t_range forward 1-2 6 => 1 1
+table_add t_range forward 1->2->3 6 => 1 1
+
+# A keyless table, names shared by two controls, unknown names
+table_add t_keyless forward => 1
+table_add t_dup forward 0x0800 => 1
+table_add MyIngress.t_dup forward 0x0800 => 1
+table_add MyEgress.t_dup MyEgress.noop 3 =>
+table_add MyEgress.t_dup noop 4 =>
+table_add no_such_table drop 1 =>
+
+# Direct counter and meter, counter, meter and register arrays
+table_add t_counted count_forward 00:00:00:00:00:01 => 1
+table_add t_counted count_forward 00:00:00:00:00:02 => 2
+table_add t_policed police_forward 00:00:00:00:00:01 => 2
+counter_write hits 1 5 500
+counter_write MyIngress.frames 1 7 700
+counter_write MyIngress.frames 2 8 800
+counter_write frames 3 1 1
+counter_write MyIngress.frames 99 1 1
+counter_write hits 99 1 1
+counter_write nosuch 0 1 1
+counter_write frames x 1 1
+counter_write MyIngress.frames 3 7
+meter_set_rates policer 0 0.5:10 1:20
+meter_set_rates limiter 1 0.001:1 0.002:2
+meter_set_rates MyIngress.limiter 2 1e-3:3 .5:4
+meter_set_rates limiter 3 1_0.5:5 20.:6
+meter_array_set_rates byte_limiter 100:1500 200:3000
+meter_array_set_rates limiter 1:1
+meter_array_set_rates limiter 1:1 x
+meter_array_set_rates limiter 1:1 1:1:1
+meter_set_rates limiter x 1:1 1:1
+meter_set_rates limiter 9 1:1 2:2
+meter_set_rates limiter 0 2:1 1:1
+meter_set_rates policer 9 1:1 2:2
+meter_set_rates nosuch 0 1:1
+register_write reg32 1 4294967295
+register_write MyIngress.reg64 1 -1
+register_write reg32 3 1_2
+register_write reg32 2 0x10
+register_write reg32 99 1
+register_write nosuch 0 1
+register_write reg32 x 1
+
+# Multicast: handles 0, 1, 2 of mc_node_create
+mc_mgrp_create 1
+mc_mgrp_create 2
+mc_node_create 0 1 2 3
+mc_node_create 5 0 | 1
+mc_node_create 6 | 2 3
+mc_set_lag_membership 1 4 5
+mc_set_lag_membership 2 6
+mc_node_associate 1 0
+mc_node_associate 1 1
+mc_node_associate 2 2
+mc_node_associate 2 9
+mc_mgrp_create 1
+mc_node_create 0 3 3
+mc_node_create 0 -1
+mc_node_create x 1
+mc_node_create 0 1 | x
+mc_mgrp_create
+mc_set_lag_membership 1
+
+# Mirroring sessions and egress queues
+mirroring_add 5 2
+mirroring_add_mc 6 1
+mirroring_add 7 1
+mirroring_delete 7
+mirroring_delete 8
+mirroring_add 70000 1
+mirroring_add 9
+mirroring_add_mc x 1
+set_queue_depth 64
+set_queue_depth 16 1
+set_queue_depth 4 2 3
+set_queue_rate 1000
+set_queue_rate 500 1
+set_queue_rate 100 2 7
+set_queue_depth x
+set_queue_rate

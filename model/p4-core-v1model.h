@@ -124,6 +124,13 @@ class P4CoreV1model : public P4SwitchCore
     int SetEgressQueueRate(size_t port, uint64_t ratePps);
     int SetAllEgressQueueRates(uint64_t ratePps);
 
+    /// @brief The number of priority queues per port
+    size_t GetNQueuesPerPort() const;
+    /// @brief The capacity of an egress queue in packets (set_queue_depth)
+    size_t GetEgressPriorityQueueDepth(size_t port, size_t priority) const;
+    /// @brief The rate of an egress queue in packets per second, 0 = no limit (set_queue_rate)
+    uint64_t GetEgressPriorityQueueRate(size_t port, size_t priority) const;
+
   protected:
     /**
      * @brief Add the "simple_switch" Thrift service, which simple_switch_CLI uses

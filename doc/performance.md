@@ -3,6 +3,9 @@
 How fast P4sim forwards packets, how run time and memory grow with the network,
 where the time goes, and which build options matter. Measured in November 2026
 on P4sim `main` (19f280c) with the benchmark [`examples/p4-benchmark.cc`](../examples/p4-benchmark.cc).
+The start-up with flow tables loaded in the process (`FlowTableLoader` `Auto`,
+the default since then) was measured later on the same machine, against the
+runtime CLI (`FlowTableLoader` `Cli`) in the same build.
 
 ## Summary
 
@@ -17,9 +20,10 @@ on P4sim `main` (19f280c) with the benchmark [`examples/p4-benchmark.cc`](../exa
   switches), 28,000 with k=8 (80 switches) and 20,000 with k=16 (320 switches,
   1024 hosts). The instructions per hop stay the same; the CPU waits for memory
   longer, as the state of more switches no longer fits in the caches. Memory: 0.9
-  to 1.5 MB per switch, 509 MB for k=16. Starting the switches takes 1.8 s, 12 s
-  and 228 s: the Python runtime CLI that loads each flow table. k=16 needs more
-  than the usual 1024 file descriptors.
+  to 1.5 MB per switch, 484 MB for k=16. Starting the switches takes 0.08 s, 0.4 s
+  and 3.9 s, as P4sim loads the flow tables in the process; the Python runtime CLI
+  that loaded them before took 1.8 s, 12 s and 228 s. k=16 fits in the usual
+  1024 file descriptors.
 - **Where the time goes** (default build): BMv2 39 % with one switch and 73 % in a
   fat tree; 9 to 11 % of the time (a quarter to 40 % of the instructions) builds
   BMv2 log messages that are never printed. The hosts' UDP/IP stacks take 36 %
@@ -52,8 +56,10 @@ wall time ≈ start-up + packets sent × switch hops per packet × time per hop
   k=16, the hosts' share included. The frame size hardly matters: a full 10 Gbps
   link costs about 16 times as much wall time with 64-byte frames as with
   1518-byte frames, because it carries 16 times as many packets.
-- **Start-up**: about 85 ms per switch, plus 0.2 ms per flow-table entry (the
-  runtime CLI loads each switch's table).
+- **Start-up**: about 4 ms per switch, plus 3 µs per flow-table entry, with the
+  flow tables loaded in the process (the default). A flow table that only the
+  runtime CLI can run, or `FlowTableLoader` `Cli`, costs about 85 ms per switch
+  plus 0.2 ms per entry.
 - **Your machine will differ.** Measure the time per hop on it in a minute:
 
   ```bash
@@ -67,10 +73,11 @@ wall time ≈ start-up + packets sent × switch hops per packet × time per hop
 - **What carries over to other machines.** The simulation runs on one CPU core,
   so the speed of a single core sets the pace; large networks also depend on the
   CPU cache (the cycles per hop double from k=4 to k=8). Memory rarely limits
-  (about 1 MB per switch); open files do: about 120 switches fit under the usual
-  `ulimit -n` of 1024. The ratios hold roughly everywhere: a P4 switch costs about
-  twice an ns-3 bridge, and CSMA bridge ports about 30 % more than
-  switched-Ethernet ports.
+  (about 1 MB per switch), nor do open files: a switch keeps 3 open, so about 330
+  switches fit under the usual `ulimit -n` of 1024 (8 per switch, about 120
+  switches, once the runtime CLI has run on them). The ratios hold roughly
+  everywhere: a P4 switch costs about twice an ns-3 bridge, and CSMA bridge ports
+  about 30 % more than switched-Ethernet ports.
 
 ## Method
 
@@ -126,6 +133,8 @@ and prints the tables:
 ```bash
 python3 contrib/p4sim/utils/benchmark.py            # one switch, fat trees k=4 and 8 (about 15 min)
 python3 contrib/p4sim/utils/benchmark.py --quick    # one run each, short
+python3 contrib/p4sim/utils/benchmark.py --sets fattree \
+    --extra=--ns3::P4SwitchNetDevice::FlowTableLoader=Cli   # flow tables in the runtime CLI
 ./ns3 run "p4-benchmark --topo=fattree --k=8 --ports=bridge --load=0.1 --packets=2000"
 ```
 
@@ -163,32 +172,48 @@ the benchmark uses 10 ns. Use switched-Ethernet ports for fast links.
 Each sender sends 2000 frames of 1518 bytes at load 0.1, so that no queue builds
 up (k=16: 200 frames). Default build:
 
-| k | Switches | Hosts | Ports | Switch frames/s | µs per hop | Init | Traffic | Memory |
-|--:|--:|--:|---|--:|--:|--:|--:|--:|
-| 4 | 20 | 16 | switched Ethernet | 64,100 | 15.6 | 1.8 s | 1.3 s | 48 MB |
-| 4 | 20 | 16 | bridge (CSMA) | 50,900 | 19.6 | 1.7 s | 1.6 s | 48 MB |
-| 8 | 80 | 128 | switched Ethernet | 28,300 | 35.3 | 12.1 s | 22.6 s | 102 MB |
-| 8 | 80 | 128 | bridge (CSMA) | 24,000 | 41.7 | 11.8 s | 26.7 s | 104 MB |
-| 16 | 320 | 1024 | switched Ethernet | 19,700 | 50.8 | 228 s | 26.0 s | 509 MB |
+| k | Switches | Hosts | Ports | Switch frames/s | µs per hop | Init | Init, CLI | Traffic | Memory |
+|--:|--:|--:|---|--:|--:|--:|--:|--:|--:|
+| 4 | 20 | 16 | switched Ethernet | 64,100 | 15.6 | 0.08 s | 1.8 s | 1.3 s | 45 MB |
+| 4 | 20 | 16 | bridge (CSMA) | 50,900 | 19.6 | 0.07 s | 1.7 s | 1.6 s | 45 MB |
+| 8 | 80 | 128 | switched Ethernet | 28,300 | 35.3 | 0.39 s | 12.1 s | 22.6 s | 95 MB |
+| 8 | 80 | 128 | bridge (CSMA) | 24,000 | 41.7 | 0.33 s | 11.8 s | 26.7 s | 98 MB |
+| 16 | 320 | 1024 | switched Ethernet | 19,700 | 50.8 | 3.9 s | 228 s | 26.0 s | 484 MB |
 
 "µs per hop" is the wall-clock time per frame that a switch sends, the hosts'
-share included (a packet passes 5 switches and 2 hosts). k=16 ran once.
+share included (a packet passes 5 switches and 2 hosts). k=16 ran once. "Init"
+loads the flow tables in the process, "Init, CLI" in the Python runtime CLI
+(`FlowTableLoader` `Cli`, measured on 19f280c); the memory is that with the flow
+tables in the process, 3 to 25 MB less than with the CLI (48, 102 and 509 MB),
+which starts a Thrift server per switch. The flow tables do not change the
+traffic phase: in the later runs, on a machine that another container kept
+busy, both loaders gave the same traffic times within the noise (k=4: 2.84 s
+and 2.84 s, k=8: 29.7 s and 25.8 s, k=16: 36.0 s and 33.9 s).
 
 - **The time per hop grows with the network.** The instructions per hop are the
   same for k=4 and k=8 (168,000), but the cycles per hop double, from 77,000 to
   151,000 (`perf stat`): the state of 80 BMv2 switches (PHVs, tables, the maps
   that find fields by name) no longer fits in the caches, and each hop goes to
   another switch.
-- **Init** is the runtime CLI: P4sim runs BMv2's `simple_switch_CLI`, a Python
-  program, once per switch to load its flow table: about 85 ms plus 0.2 ms per
-  table entry. A k=8 switch has 387 entries, a k=16 switch 3075; k=16 spends 228 s
-  starting and 26 s forwarding.
+- **Init** loads the P4 program and the flow table of each switch. P4sim runs the
+  flow table in the process, as BMv2's runtime CLI would (`P4FlowTableLoader`):
+  about 4 ms per switch plus 3 µs per entry. A k=8 switch has 387 entries, a k=16
+  switch 3075; k=16 starts in 3.9 s. With `FlowTableLoader` `Cli` (and for a flow
+  table with a command that only the CLI runs), P4sim runs BMv2's
+  `simple_switch_CLI`, a Python program, once per switch: about 85 ms plus 0.2 ms
+  per entry, and k=16 spent 228 s starting and 26 s forwarding. Measured
+  side by side in the same build (median of 3 runs, k=16 once, on the busy
+  machine): one switch 0.103 s → 0.004 s, k=4 2.37 s → 0.079 s, k=8 15.0 s →
+  0.39 s, k=16 246 s → 4.8 s.
 - **Memory** grows by 0.9 MB per switch for k=4 and k=8 and by 1.5 MB for k=16,
   whose tables are 8 times larger.
-- **File descriptors.** Each switch keeps 8 open (sockets, an eventfd and the lock
-  of its Thrift port) and two threads. With the usual limit of 1024 descriptors
-  (`ulimit -n`), a simulation has room for about 120 switches: k=16 stops with
-  "Too many open files" unless the limit is raised (`ulimit -n 65536`).
+- **File descriptors.** Each switch keeps 3 open and one thread. A switch whose
+  Thrift server runs (`StartThriftServer`, `FlowTableLoader` `Cli`, or a flow
+  table that needs the CLI) keeps 8, with the sockets of the server, and two
+  threads. With the usual limit of 1024 descriptors (`ulimit -n`), a simulation
+  has room for about 330 switches, or about 120 with the CLI: k=16 runs within
+  the limit, but stops with "Too many open files" with the CLI unless the limit
+  is raised (`ulimit -n 65536`).
 
 ## Where the time goes
 
@@ -313,8 +338,8 @@ Ranked by gain for the cost.
 |--:|---|---|---|
 | 1 | For long or large runs, configure ns-3 with `--build-profile=optimized` (or `release`) | one switch 1.7 times as fast, fat trees 1.1 to 1.2 times | one configure; no `NS_LOG` output |
 | 2 | Make BMv2's log macros check the level before they build their message. Done where `install.sh` and the `Dockerfile` build BMv2 (`patches/bmv2-log-level-check.patch`); upstream proposal pending | the effect of `--disable-logging-macros` without losing `BmLogLevel`: in the default build 23 to 40 % of the instructions, 1.4 to 1.7 times the speed | a BMv2 rebuild for a BMv2 installed otherwise |
-| 3 | Load flow tables in the process (`P4RuntimeApi`) instead of one Python CLI per switch | init of k=16 from 228 s to seconds (k=8: 12 s) | parse the CLI's table commands in C++ |
-| 4 | Raise the soft limit of open files to the hard limit when switches start | more than about 120 switches without `ulimit -n` | a few lines |
+| 3 | Done: flow tables load in the process (`FlowTableLoader` `Auto`, the default) instead of one Python CLI per switch | init of k=16 from 228 s to 3.9 s, k=8 from 12 s to 0.4 s; 3 file descriptors per switch instead of 8 | – |
+| 4 | Raise the soft limit of open files to the hard limit when switches start | more than about 330 switches (120 with the runtime CLI) without `ulimit -n` | a few lines |
 | 5 | Resolve the PHV fields and P4 objects that the v1model core uses once per program | 3 to 4 %, more in large networks | small |
 | 6 | Use switched-Ethernet ports instead of CSMA bridge ports | 25 to 30 % per packet; no CSMA losses at line rate | a choice in the user's script |
 | – | BMv2 `-O3`, `--disable-elogger` | none | – |
@@ -322,4 +347,4 @@ Ranked by gain for the cost.
 A BMv2 without the patch (an earlier image or `install.sh`, p4lang/tutorials)
 works as before, without the gain of 2: build the image again, or run
 `install.sh` again (`BMV2_REBUILD=1` for a BMv2 that it did not build).
-doc/TODO.md lists 3 to 5 with their shares.
+doc/TODO.md lists 4 and 5 with their shares.

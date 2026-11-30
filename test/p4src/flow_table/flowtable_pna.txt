@@ -1,0 +1,7 @@
+# bm_CLI commands for egress_ports/egress_ports_pna.json (p4-flow-table-loader suite)
+table_add mac_port to_port 00:00:00:00:00:01 => 1
+table_add MainControlImpl.mac_port to_port 00:00:00:00:00:02 => 0.0.0.2
+table_set_default mac_port to_port 2
+table_add mac_port to_port 00:00:00:00:00:01 => 1
+table_add mac_port nosuch 00:00:00:00:00:03 => 1
+table_add mac_port to_port 00:00:00:00:00:04

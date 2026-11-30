@@ -842,4 +842,22 @@ P4CorePsa::SetAllEgressQueueRates(const uint64_t rate_pps)
     return 0;
 }
 
+size_t
+P4CorePsa::GetNQueuesPerPort() const
+{
+    return m_nbQueuesPerPort;
+}
+
+size_t
+P4CorePsa::GetEgressPriorityQueueDepth(size_t port, size_t priority) const
+{
+    return egress_buffer.get_capacity(port, priority);
+}
+
+uint64_t
+P4CorePsa::GetEgressPriorityQueueRate(size_t port, size_t priority) const
+{
+    return egress_buffer.get_rate(port, priority);
+}
+
 } // namespace ns3

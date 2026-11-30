@@ -638,6 +638,7 @@ class P4SimpleSwitchCliTestCase : public P4TestCase
                          StringValue(CreateDataDirFilename("p4src/clone/clone_v1model.json")));
         sw->SetAttribute("FlowTablePath",
                          StringValue(CreateDataDirFilename("p4src/clone/flowtable_cli.txt")));
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli")); // and starts the Thrift server
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         switchNode->AddDevice(sw);
         for (uint32_t i = 0; i < 3; i++)
@@ -788,6 +789,7 @@ class P4PsaSwitchCliTestCase : public P4TestCase
         sw->SetAttribute(
             "FlowTablePath",
             StringValue(CreateDataDirFilename("p4src/egress_ports/flowtable_psa_cli.txt")));
+        sw->SetAttribute("FlowTableLoader", StringValue("Cli")); // and starts the Thrift server
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         switchNode->AddDevice(sw);
         for (uint32_t i = 0; i < 3; i++)
@@ -889,6 +891,64 @@ class P4PsaSwitchCliTestCase : public P4TestCase
 
 /**
  * \ingroup p4sim-tests
+ * StartThriftServer: a runtime CLI of your own reads the flow table that the
+ * switch loaded in the process. Without the attribute, the in-process load
+ * starts no Thrift server; with FlowTableLoader Cli as well, the attribute
+ * finds the server of the CLI running and starts no second one (which could
+ * not bind the port and would end the process).
+ */
+class P4StartThriftServerTestCase : public P4TestCase
+{
+  public:
+    P4StartThriftServerTestCase()
+        : P4TestCase("StartThriftServer: simple_switch_CLI reads a flow table loaded in the "
+                     "process")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        const std::string json = CreateDataDirFilename("p4src/flow_table/flow_table_v1model.json");
+        const std::string flowTable = CreateTempDirFilename("flowtable_two.txt");
+        std::ofstream(flowTable) << "table_add t_lpm forward 10.0.0.0/8 => 1\n"
+                                    "table_add t_lpm forward 10.1.0.0/16 => 2\n";
+        auto create = [&](const std::string& loader, bool start) {
+            Ptr<Node> node = CreateObject<Node>();
+            Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+            sw->SetAttribute("JsonPath", StringValue(json));
+            sw->SetAttribute("FlowTablePath", StringValue(flowTable));
+            sw->SetAttribute("FlowTableLoader", StringValue(loader));
+            sw->SetAttribute("StartThriftServer", BooleanValue(start));
+            node->AddDevice(sw);
+            sw->Initialize();
+            return sw;
+        };
+        Ptr<P4SwitchNetDevice> plain = create("Auto", false);
+        Ptr<P4SwitchNetDevice> started = create("Auto", true);
+        Ptr<P4SwitchNetDevice> cli = create("Cli", true);
+
+        NS_TEST_EXPECT_MSG_EQ(plain->GetCore()->IsThriftServerStarted(),
+                              false,
+                              "The in-process load started the Thrift server");
+        for (const auto& sw : {started, cli})
+        {
+            NS_TEST_ASSERT_MSG_EQ(sw->GetCore()->IsThriftServerStarted(),
+                                  true,
+                                  "StartThriftServer did not start the server");
+            std::string out =
+                RunCli("simple_switch_CLI", sw->GetThriftPort(), {"table_num_entries t_lpm"});
+            NS_TEST_EXPECT_MSG_NE(out.find("RuntimeCmd: 2\n"),
+                                  std::string::npos,
+                                  "simple_switch_CLI should count 2 entries:\n"
+                                      << out);
+        }
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The Thrift server of a switch runs until the process ends: BMv2 cannot stop
  * it. A runtime CLI that connects after the switch was destroyed must get an
  * error and not reach the freed switch (before the fix, the test runner died
@@ -924,14 +984,12 @@ class P4DestroyedSwitchThriftTestCase : public P4TestCase
     void DoRun() override
     {
         SetDataDir(NS_TEST_SOURCEDIR);
-        // An empty flow table file starts the Thrift server and adds nothing
-        std::string flowTable = CreateTempDirFilename("empty-flowtable.txt");
-        std::ofstream(flowTable).close();
+        // No flow table: StartThriftServer starts the server
         Ptr<Node> node = CreateObject<Node>();
         Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
         sw->SetAttribute("P4SwitchArch", UintegerValue(m_arch));
         sw->SetAttribute("JsonPath", StringValue(CreateDataDirFilename(m_json)));
-        sw->SetAttribute("FlowTablePath", StringValue(flowTable));
+        sw->SetAttribute("StartThriftServer", BooleanValue(true));
         sw->SetAttribute("BmLogLevel", StringValue("off"));
         node->AddDevice(sw);
         sw->Initialize();
@@ -1008,6 +1066,7 @@ class P4ControllerTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new P4SimpleSwitchCliTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4PsaSwitchCliTestCase, P4SIM_TEST_QUICK);
+        AddTestCase(new P4StartThriftServerTestCase, P4SIM_TEST_QUICK);
         AddTestCase(new P4DestroyedSwitchThriftTestCase("v1model",
                                                         0,
                                                         "simple_switch_CLI",
