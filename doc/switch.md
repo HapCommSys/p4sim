@@ -90,8 +90,9 @@ messages. It runs `table_add`, `table_set_default`, `table_set_timeout`,
 the mirroring and queue commands above. A file with any other command, or with
 a value at which the CLI itself would stop (an IPv4 byte above 255, for
 example), runs in the CLI as a whole, with a warning on stderr that names the
-command (once per command in a simulation). `Cli` always runs the CLI, a Python program per switch: about 85 ms per
-switch and 0.2 ms per entry, against 3 µs per entry in the process
+command (once per command while the program runs). `Cli` always runs the CLI,
+a Python program per switch: about 85 ms per switch and 0.2 ms per entry,
+against 3 µs per entry in the process
 ([performance.md](performance.md)). The in-process load starts no Thrift server;
 the CLI does. To connect a runtime CLI of your own to a switch (`ThriftPort`),
 set `StartThriftServer` to true: the switch then starts its server after the
