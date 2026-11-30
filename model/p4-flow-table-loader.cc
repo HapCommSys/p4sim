@@ -1920,7 +1920,7 @@ LineParser::MeterSetRates()
     }
     if (meter.direct && !meter.binding)
     {
-        return Unsupported("the direct meter has no table (the CLI ends)");
+        return Unsupported("the direct meter has no table");
     }
     int64_t value = 0;
     if (!FitsThrift(index, 32, &value))

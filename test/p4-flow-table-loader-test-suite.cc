@@ -232,7 +232,9 @@ class FlowTableValidKeyTestCase : public TestCase
  * A file with a command that the loader does not run, or with a value at
  * which the CLI ends (an IPv4 byte above 255), goes to the CLI as a whole,
  * with a warning that names the command: the switch is the same as with
- * FlowTableLoader Cli, also where the CLI stops and skips the rest.
+ * FlowTableLoader Cli, also where the CLI stops and skips the rest. The warning
+ * comes once per command in a process, so no other test of this suite may fall
+ * back on these two commands.
  */
 class FlowTableFallbackTestCase : public TestCase
 {

@@ -108,7 +108,8 @@ of the switch and the digest callback of ``P4Controller``, so that a controller
 in the simulation can learn from them; the example ``p4-l2-learning`` does.  The runtime CLIs of
 BMv2 connect to the Thrift port of a switch (attribute ``ThriftPort``; by
 default the first free port from ``$P4SIM_THRIFT_PORT_BASE``, 9090), whose
-server starts when a runtime CLI first runs on the switch.
+server starts with the attribute ``StartThriftServer`` or when a runtime CLI
+first runs on the switch.
 
 The main classes are:
 
@@ -311,7 +312,7 @@ Attributes of ``ns3::P4SwitchNetDevice``:
      - Level of the BMv2 pipeline log in ``/tmp/bmv2-<thrift port>-pipeline.log.txt``; ``off`` writes none, ``trace`` logs every packet and is slower
    * - ``ThriftPort``
      - 0
-     - Thrift port of the runtime CLI (the server starts with the first CLI that runs on the switch); 0 picks the first free port
+     - Thrift port of the runtime CLI (the server starts with ``StartThriftServer`` or the first CLI that runs on the switch); 0 picks the first free port
    * - ``EnableSwap``
      - false
      - Swapping the P4 program at run time; the swap waits until the switch holds no packet (PNA: except those in its output queues)
@@ -431,7 +432,7 @@ Troubleshooting
 Validation
 **********
 
-The module has 23 test suites with 225 test cases, from unit tests of
+The module has 23 test suites with 240 test cases, from unit tests of
 single classes to packet tests that send frames through a switch and check the
 frames that leave it (``p4-packet``, with test files in the format of p4c's
 STF).  Among them:

@@ -127,9 +127,9 @@ P4SwitchNetDevice::GetTypeId()
                 "in the process, as BMv2's runtime CLI of the architecture would "
                 "(simple_switch_CLI, psa_switch_CLI, bm_CLI), with the same names, values, "
                 "errors and handles; a file with a command or value that only the CLI "
-                "handles runs in the CLI, with a warning on stderr. Cli: always in the "
-                "runtime CLI, a Python program that each switch starts, with the Thrift "
-                "server of the switch (see StartThriftServer).",
+                "handles runs in the CLI, with a warning on stderr (once per command). "
+                "Cli: always in the runtime CLI, a Python program that each switch "
+                "starts, with the Thrift server of the switch (see StartThriftServer).",
                 EnumValue(FLOW_TABLE_AUTO),
                 P4SIM_MAKE_ENUM_ACCESSOR(FlowTableLoader, &P4SwitchNetDevice::m_flowTableLoader),
                 MakeEnumChecker(FLOW_TABLE_AUTO, "Auto", FLOW_TABLE_CLI, "Cli"))

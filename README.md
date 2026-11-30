@@ -121,7 +121,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 |---|---|
 | `JsonPath` | Path to the compiled P4 program (JSON) |
 | `FlowTablePath` | Path to the flow-table file, commands of the runtime CLI of the architecture, run at start-up |
-| `FlowTableLoader` | `Auto` (default): run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI, with a warning. `Cli`: always the CLI, a Python program per switch, much slower ([doc/switch.md](doc/switch.md#pipeline-and-queues-of-the-switch)) |
+| `FlowTableLoader` | `Auto` (default): run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI, with a warning (once per command). `Cli`: always the CLI, a Python program per switch, much slower ([doc/switch.md](doc/switch.md#pipeline-and-queues-of-the-switch)) |
 | `StartThriftServer` | Start the Thrift server of the switch at start-up, for a runtime CLI of your own (`ThriftPort`); default false. The CLI that runs a flow table starts it anyway |
 | `P4SwitchArch` | Architecture: 0 V1model, 1 PSA, 2 PNA, 3 Pipeline |
 | `SwitchRate` | v1model and PSA: packet rate of the whole P4 pipeline, in packets per second; 0 (default) = no limit |
@@ -133,7 +133,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | `EnableVoqFabric` | v1model: use the VOQ + fabric traffic manager instead of the output queues ([doc/traffic-manager.md](doc/traffic-manager.md)) |
 | `EnableSwap` | Allow swapping the P4 program at run time (`load_new_config` and `swap_configs` of the runtime CLI, or `P4Controller`). The swap waits until the switch holds no packet (PNA: except those in its output queues) |
 | `BmLogLevel` | Level of the BMv2 pipeline log in `/tmp/bmv2-<thrift port>-pipeline.log.txt`, `trace` to `off`. `off` (default) writes none; `trace` logs every step of every packet, which helps to debug a P4 program but slows the simulation down |
-| `ThriftPort` | Thrift port of the runtime CLI; its server starts when a runtime CLI first runs on the switch. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
+| `ThriftPort` | Thrift port of the runtime CLI; its server starts with `StartThriftServer` or when a runtime CLI first runs on the switch. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
 | `TargetProfile` | A target profile ([doc/latency-model.md](doc/latency-model.md)): `tofino-like` (per-packet latency by Models A and B, store-and-forward), `cut-through-reference` (a zero-buffer cut-through switch), or a JSON file. Replaces `PipelineDelay` for the packets that pass the ingress; empty (default) = none |
 | `LearningTable`, `LearningAction`, `ControlPlaneDelay` | A table that the switch fills from the program's digests, with the profile's capacity, eviction, aging and learning path |
 | `ChannelType`, `EnableTracing` | Deprecated, no effect; removed in the next major version. Trace packets with the trace sources of the devices (`MacTx`, `MacRx`, ...), `PacketSink` or `FlowMonitor` |
