@@ -133,8 +133,11 @@ simple_switch --version
 This BMv2 is built without P4sim's patch for its log macros
 ([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)):
 P4sim works with it, but runs slower ([performance.md](performance.md#build-options)).
-To add the patch, apply it with `git apply` in BMv2's source folder, then build
-and install BMv2 again.
+To add it once P4sim is cloned (step 3), run
+`git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-log-level-check.patch` in
+BMv2's source folder, build and install BMv2 again
+(`make -j$(nproc) && sudo make install && sudo ldconfig`), and run `./ns3 build`
+in `~/workdir/ns3.39`.
 
 ### 3. ns-3.39 and P4sim
 
