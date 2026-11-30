@@ -21,6 +21,7 @@
 #ifndef P4_CORE_V1MODEL_H
 #define P4_CORE_V1MODEL_H
 
+#include "ns3/p4-queue-scheduler.h"
 #include "ns3/p4-queue.h"
 #include "ns3/p4-switch-core.h"
 #include "ns3/p4-traffic-manager.h"
@@ -90,12 +91,12 @@ class P4CoreV1model : public P4SwitchCore
     // === Optional VOQ + fabric Traffic Manager (opt-in, default OFF) ===
     //
     // Additive integration layer.  When disabled (the default), the switch uses
-    // the legacy output-queued path (egress_buffer + event-driven dequeue) and
+    // the output queues (the queue scheduler + event-driven dequeue) and
     // NONE of the methods below have any effect.  When enabled via
     // SetEnableVoqFabric(true) before the switch starts, packets leaving the
     // ingress pipeline are steered into a P4TrafficManager (VOQ -> priority-first
-    // fabric -> strict-priority egress) instead of egress_buffer.  The legacy
-    // path is left fully intact for side-by-side comparison / review.
+    // fabric -> strict-priority egress) instead of the output queues.  The
+    // output queues are left fully intact for side-by-side comparison / review.
 
     /**
      * @brief Enable or disable the VOQ + fabric Traffic Manager path.
@@ -131,6 +132,19 @@ class P4CoreV1model : public P4SwitchCore
     /// @brief The rate of an egress queue in packets per second, 0 = no limit (set_queue_rate)
     uint64_t GetEgressPriorityQueueRate(size_t port, size_t priority) const;
 
+    /**
+     * @brief Replace the output queues by those of \p scheduler (the QueueScheduler
+     * attribute of P4SwitchNetDevice), which this function configures with
+     * QueueBufferSize and the number of priorities. Call it before the flow table
+     * sets queue depths or rates, and before packets arrive. The default is a
+     * P4StrictPriorityScheduler.
+     * @param scheduler the scheduler
+     */
+    void SetQueueScheduler(Ptr<P4QueueScheduler> scheduler);
+
+    /// @brief The scheduler of the output queues
+    Ptr<P4QueueScheduler> GetQueueScheduler() const;
+
   protected:
     /**
      * @brief Add the "simple_switch" Thrift service, which simple_switch_CLI uses
@@ -138,24 +152,6 @@ class P4CoreV1model : public P4SwitchCore
      * the like (defined in p4-core-v1model-thrift.cc)
      */
     void AddThriftServices() override;
-
-    /**
-     * @brief Maps an egress port to the worker thread index (single-threaded in ns-3).
-     */
-    struct EgressThreadMapper
-    {
-        explicit EgressThreadMapper(size_t nb_threads)
-            : nb_threads(nb_threads)
-        {
-        }
-
-        size_t operator()(size_t egress_port) const
-        {
-            return egress_port % nb_threads;
-        }
-
-        size_t nb_threads;
-    };
 
   private:
     uint64_t m_packetId;
@@ -167,10 +163,10 @@ class P4CoreV1model : public P4SwitchCore
     size_t m_nbQueuesPerPort;
     uint64_t m_startTimestamp; ///< Simulation start timestamp
 
-    static constexpr size_t m_nbEgressThreads = 1u;
-
     std::unique_ptr<InputBuffer> input_buffer;
-    NSQueueingLogicPriRL<std::unique_ptr<bm::Packet>, EgressThreadMapper> egress_buffer;
+
+    size_t m_queueBufferSize;               ///< QueueBufferSize: capacity of an output queue
+    Ptr<P4QueueScheduler> m_queueScheduler; ///< the output queues and their scheduler
 
     /**
      * @brief Put \p packet into the input buffer and let the ingress pipeline
@@ -237,7 +233,7 @@ class P4CoreV1model : public P4SwitchCore
     // ---- VOQ + fabric Traffic Manager (opt-in) ----
 
     /// When true, HandleIngressPipeline's Enqueue() steers packets into m_trafficManager
-    /// instead of egress_buffer.  Default false keeps the legacy output-queued path.
+    /// instead of the output queues.  Default false keeps the output queues.
     bool m_enableVoqFabric{false};
 
     /// The Traffic Manager (VOQ + fabric + egress).  Null unless m_enableVoqFabric.

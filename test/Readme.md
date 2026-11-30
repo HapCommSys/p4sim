@@ -15,7 +15,7 @@ No environment variable is needed, and suites can run in parallel.
 
 ## Suites
 
-23 suites, 240 test cases. The first seven do not need BMv2.
+24 suites, 242 test cases. The first seven do not need BMv2.
 
 | Suite | Checks |
 |---|---|
@@ -37,6 +37,7 @@ No environment variable is needed, and suites can run in parallel.
 | `p4-switch-rate` | `SwitchRate` limits the whole pipeline, 0 means no limit, a full input buffer drops |
 | `p4-pipeline-delay` | `PipelineDelay` delays every packet by the same time without lowering the throughput (default egress path, VOQ, PSA, PNA, pipeline core, with `SwitchRate`, on a congested port), once per pass for recirculated frames and clones; a switch with packets in its pipeline can be destroyed |
 | `p4-transfer-buffer` | `TransferBufferSize`: a congested port holds that many frames after the egress and still sends back to back (v1model, PSA; default 0); a high-priority frame does not overtake the frames in the buffer; a packet that the egress drops does not free a sending port |
+| `p4-queue-scheduler` | `QueueScheduler`: strict priority is the default, also by its name, and counts the drops of its full queues |
 | `p4-bridge-port` | CSMA and point-to-point bridge ports next to a switched-Ethernet port; ports whose device has no `PhyTxEnd`; a port whose device drops frames inside `SendFrom()`; a port whose link is down drops its frames and stays free (also a CSMA device detached from its channel, which asserts in `SendFrom()` on ns-3.49); with and without the VOQ fabric; devices that cannot be bridge ports (`SwitchedEthernetHostDevice`, no `SendFrom()`) are refused |
 | `p4-latency` | target profiles ([doc/latency-model.md](../doc/latency-model.md)): Model A's vectors A1-A8 and its warnings; a profile number that does not fit its field is an error; the latency features of a program (also one that extracts into a header union stack) and of a packet; store-and-forward with the tofino-like profile (latency, first and last bit, order); the cut-through scenarios C1-C9 of the reference ASIC, cycle for cycle; learning tables (capacity, replace the oldest, aging, control-plane delay, entries the control plane deletes, clears or resets); the bytes each kind of port puts on the wire around a frame; without a queue, a CSMA bridge port is busy for a frame, its FCS and the channel's delay (v1model, pipeline core), and the first bit of a frame it receives; without a queue, a port is busy for the frame as the egress sends it (a header added or removed, the frame dropped) |
 | `p4-pna` | a PNA switch forwards, and drops what its program does not send; its flow table file (`bm_CLI` commands) is loaded; a full output queue drops; a program that calls `recirculate()` or `mirror_packet()` is rejected with a clear message |

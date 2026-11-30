@@ -138,6 +138,7 @@ build_lib(
         utils/format-utils.cc
         utils/p4-queue.cc
         utils/p4-traffic-manager.cc
+        utils/p4-queue-scheduler.cc
         utils/fattree-topo-helper.cc
         utils/psa_externs/psa_counter.cpp
         utils/psa_externs/psa_hash.cpp
@@ -174,6 +175,7 @@ build_lib(
         helper/p4-p2p-helper.cc
     HEADER_FILES # equivalent to headers.source
         utils/p4-queue.h
+        utils/p4-queue-scheduler.h
         utils/p4-traffic-manager.h
         utils/format-utils.h
         utils/register-access-v1model.h
@@ -243,6 +245,7 @@ build_lib(
         test/p4-queue-test-suite.cc
         test/p4-packet-test-suite.cc
         test/p4-latency-test-suite.cc
+        test/p4-queue-scheduler-test-suite.cc
 )
 
 # GetP4SimDir() (utils/format-utils.cc) returns the p4sim folder of this build,

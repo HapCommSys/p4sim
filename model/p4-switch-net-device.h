@@ -25,6 +25,7 @@
 #include "ns3/mac48-address.h"
 #include "ns3/net-device.h"
 #include "ns3/nstime.h"
+#include "ns3/object-factory.h"
 #include "ns3/p4-digest.h"
 #include "ns3/target-profile.h"
 #include "ns3/traced-callback.h"
@@ -592,6 +593,10 @@ class P4SwitchNetDevice : public NetDevice
     /// "EnableVoqFabric"; default false).  Propagated to the core in
     /// DoInitialize() before start_and_return_().
     bool m_enableVoqFabric{false};
+
+    /// "QueueScheduler" attribute: the type and attributes of the v1model output
+    /// queues (a P4QueueScheduler), created in DoInitialize()
+    ObjectFactory m_queueScheduler;
 
     // -----------------------------------------------------------------------
     // NetDevice state

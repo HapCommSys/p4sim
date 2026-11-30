@@ -242,6 +242,19 @@ P4SwitchNetDevice::GetTypeId()
                           MakeBooleanAccessor(&P4SwitchNetDevice::m_enableVoqFabric),
                           MakeBooleanChecker())
 
+            .AddAttribute(
+                "QueueScheduler",
+                "The output queues of a v1model switch and the scheduler that picks the next "
+                "packet of a port: a P4QueueScheduler, by its type and its attributes, "
+                "\"ns3::<type>[<attribute>=<value>|...]\". The default, "
+                "ns3::P4StrictPriorityScheduler, has 8 queues per port, served in strict "
+                "priority by standard_metadata.priority, as BMv2's simple_switch. Another "
+                "scheduler works with v1model only, not with EnableVoqFabric "
+                "(doc/switch.md).",
+                ObjectFactoryValue(ObjectFactory("ns3::P4StrictPriorityScheduler")),
+                MakeObjectFactoryAccessor(&P4SwitchNetDevice::m_queueScheduler),
+                MakeObjectFactoryChecker())
+
             .AddAttribute("TargetProfile",
                           "A target profile (doc/latency-model.md): the name of a profile in "
                           "the folder profiles/ (\"tofino-like\", \"cut-through-reference\") or "
@@ -453,6 +466,24 @@ P4SwitchNetDevice::DoInitialize()
                                                         << m_portChannels.size() << ") on node "
                                                         << (m_node ? m_node->GetId() : 0));
 
+    // Another queue scheduler than the default replaces the output queues of v1model
+    const TypeId schedulerType = m_queueScheduler.GetTypeId();
+    if (schedulerType != P4StrictPriorityScheduler::GetTypeId())
+    {
+        NS_ABORT_MSG_IF(!schedulerType.IsChildOf(P4QueueScheduler::GetTypeId()),
+                        "QueueScheduler " << schedulerType.GetName() << " is no P4QueueScheduler");
+        NS_ABORT_MSG_IF(m_switchArch != P4SWITCH_ARCH_V1MODEL,
+                        "QueueScheduler " << schedulerType.GetName()
+                                          << " works with v1model switches only");
+        NS_ABORT_MSG_IF(m_enableVoqFabric,
+                        "QueueScheduler " << schedulerType.GetName()
+                                          << " does not work with EnableVoqFabric");
+        NS_ABORT_MSG_IF(m_targetProfile && m_targetProfile->queueCapacity == 0,
+                        "QueueScheduler " << schedulerType.GetName() << " needs output queues; "
+                                          << "target profile " << m_targetProfile->name
+                                          << " has none (queue_capacity 0)");
+    }
+
     switch (m_switchArch)
     {
     case P4SWITCH_ARCH_V1MODEL:
@@ -467,6 +498,8 @@ P4SwitchNetDevice::DoInitialize()
                                                           m_InputBufferSizeHigh,
                                                           m_queueBufferSize);
         ConfigureCore(*m_v1modelSwitch);
+        // Before the flow table, which may set queue depths and rates
+        m_v1modelSwitch->SetQueueScheduler(m_queueScheduler.Create<P4QueueScheduler>());
         m_v1modelSwitch->InitializeSwitchFromP4Json(m_jsonPath);
         m_v1modelSwitch->LoadFlowTableToSwitch(m_flowTablePath);
         m_v1modelSwitch->SetEnableVoqFabric(m_enableVoqFabric);

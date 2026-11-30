@@ -101,6 +101,36 @@ A switch reserves its port at start-up, but its server binds the port only when
 it starts; if a program other than P4sim takes the port meanwhile, BMv2 cannot
 bind it and the simulation ends. `StartThriftServer` closes that gap.
 
+## Queue schedulers
+
+The output queues of a v1model switch are a module of their own, a
+`P4QueueScheduler` (`utils/p4-queue-scheduler.h`): it holds the packets that
+have passed the ingress, picks the next packet of a port when the port can take
+one, and drops packets when it is full. The attribute `QueueScheduler` chooses
+it by its type, with its own attributes:
+
+```cpp
+p4.SetDeviceAttribute("QueueScheduler", StringValue("ns3::P4StrictPriorityScheduler"));
+// a scheduler with attributes: "ns3::<type>[<attribute>=<value>|<attribute>=<value>]"
+```
+
+`ns3::P4StrictPriorityScheduler`, the default, works as BMv2's simple_switch:
+each port has one FIFO per priority (`standard_metadata.priority`, 0 to 7) of
+`QueueBufferSize` packets, and sends from the highest priority that has a packet
+allowed to leave; a full queue drops the arriving packet. `set_queue_depth` and
+`set_queue_rate` set the capacity and a packet rate of a queue; `enq_qdepth`,
+`deq_qdepth` and `qid` describe the packet's queue. `GetDrops()` counts the
+packets that the queues dropped
+(`P4CoreV1model::GetQueueScheduler()->GetDrops()`).
+
+A new scheduler derives from `P4QueueScheduler`. The switch gives it every
+packet that leaves the ingress, with the metadata it needs (`Enqueue()`), and
+asks for the next packet of a port when the port can take one (`Dequeue()`,
+`GetNextDequeueTime()`); it passes `set_queue_depth` and `set_queue_rate` on.
+The scheduler's own settings are attributes of its `TypeId`. A scheduler other
+than the default works with v1model only, not with `EnableVoqFabric` or a target
+profile without queues; the switch stops with a message otherwise.
+
 ## Time and random numbers in the P4 program
 
 The timestamps that the P4 program reads count simulation time in nanoseconds
