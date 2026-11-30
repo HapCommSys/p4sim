@@ -94,6 +94,13 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_CSMA_LIBS}
 )
 
+# Benchmark: packets per wall-clock second, scale (doc/performance.md)
+build_lib_example(
+  NAME p4-benchmark
+  SOURCE_FILES p4-benchmark.cc
+  LIBRARIES_TO_LINK ${P4SIM_CSMA_LIBS}
+)
+
 # Source routing with custom headers
 build_lib_example(
   NAME p4-source-routing

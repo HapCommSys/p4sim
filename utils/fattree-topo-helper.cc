@@ -102,7 +102,6 @@ FattreeTopoHelper::UintToStr(unsigned int temp)
 void
 FattreeTopoHelper::Build(unsigned int podNum)
 {
-    srand((unsigned int)time(NULL));
     m_podNum = podNum;
     m_coreSwitchNum = (podNum / 2) * (podNum / 2);
     // maybe overflow
@@ -137,17 +136,15 @@ FattreeTopoHelper::Build(unsigned int podNum)
             }
         }
     }
-    for (unsigned int i = 0; i < m_coreSwitchNum;
-         i++) // traverse core switch (every core switch need link every pod)
+    // Core switch i links to aggregation switch i / (k/2) of every pod, as in a fat
+    // tree (Al-Fares et al., SIGCOMM 2008): every aggregation switch has k/2 uplinks.
+    // (A random choice here left some aggregation switches without uplinks, and
+    // BuildFlowtableHelper then divided by zero.)
+    for (unsigned int i = 0; i < m_coreSwitchNum; i++)
     {
-        unsigned int k = rand() % halfPodNum;
-        for (unsigned int j = 0; j < podNum; j++) // traverse pod
+        for (unsigned int j = 0; j < podNum; j++)
         {
-            if (k == halfPodNum - 1)
-                k = 0;
-            else
-                k++;
-            curAggrSwitchIndex = aggrSwitchIndex + j * halfPodNum + k;
+            curAggrSwitchIndex = aggrSwitchIndex + j * halfPodNum + i / halfPodNum;
             m_switchLinkNodeTypeIndex[curAggrSwitchIndex].push_back(LinkNodeTypeIndex_t('s', i));
             m_linkNum++;
         }

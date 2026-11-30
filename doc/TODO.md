@@ -119,13 +119,45 @@ line (bridge ports only, the old timing model) and gets no more changes.
   - the other PRE commands of `simple_switch_CLI` in the STF harness
     (`mc_node_update`, `mc_node_dissociate`, `mc_mgrp_destroy`, ...).
 
+## Performance
+
+Measured in [performance.md](performance.md) (November 2026); the shares are of
+the run time in the default build.
+
+- **BMv2 log messages built while the log is off.** BMv2's `BMLOG_DEBUG_PKT` and
+  `BMLOG_TRACE_PKT` evaluate their arguments (the packet ID as a string, hex dumps
+  of table keys) before the logger checks the level: 9 % of the run time with one
+  switch and 11 % in a fat tree, 28 % and 43 % of the instructions in the
+  optimized ns-3 build. Building BMv2 with `--disable-logging-macros` saves them,
+  but `BmLogLevel` `debug` and `trace` then log nothing. Proposal: upstream, check
+  the level in the macros (`should_log()`); until then, patch BMv2's `logger.h`
+  where `install.sh` and the `Dockerfile` build BMv2.
+- **Flow tables through the Python CLI.** Each switch starts BMv2's
+  `simple_switch_CLI` to load its `FlowTablePath`: about 85 ms plus 0.2 ms per
+  entry. A fat tree with k=16 (320 switches, 3075 entries each) takes 228 s to
+  start and 26 s for its traffic. Proposal: parse the CLI's table commands in
+  P4sim and apply them with `P4RuntimeApi`, in the process; keep the CLI for the
+  commands it does not know.
+- **Fields and objects looked up by name per packet.** The v1model core calls
+  `phv->get_field("standard_metadata...")` about ten times per packet, and
+  `get_pipeline("ingress")` and the like: 3 to 4 %, and cache misses in large
+  networks. Proposal: resolve them once per program (and again after a swap).
+- **The time per hop grows with the network**: the instructions per hop stay the
+  same, but from k=4 to k=8 the cycles per hop double (77,000 to 151,000), as the
+  state of 80 BMv2 switches no longer fits in the caches. Fewer allocations and
+  lookups per packet (above) help here too.
+- **File descriptors.** Each switch keeps 8 open; with the usual soft limit of
+  1024, about 120 switches fit, and k=16 stops with "Too many open files".
+  Proposal: raise the soft limit to the hard limit when the first switch starts,
+  and say so in the error otherwise.
+- **`ConvertToBmPacket()`** allocates and copies each frame twice (1 to 2 %).
+
 ## Bugs and cleanups
 
 - **BMv2.**
   - Upstream fix for BMv2's bundled spdlog (`registry.h`), which GCC rejects from
     C++20 on; until then, P4sim builds with a fixed copy of these headers
     (`CMakeLists.txt`, `patches/bmv2-spdlog-cxx20.patch`).
-  - Build BMv2 with optimisation (-O2).
   - Find BMv2 with CMake imported targets instead of the fixed `/usr/local/lib`.
   - `set_pkg_config_env.sh` also writes `boost_system.pc` (Boost 1.83,
     `-lboost_system`), which P4sim does not use; Ubuntu 26.04 has Boost 1.90 and

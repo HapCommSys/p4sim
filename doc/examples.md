@@ -52,6 +52,7 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
+| `p4-benchmark` | Packets per wall-clock second of one switch under saturating traffic, or of a k-ary fat tree, with the run time of each phase and the memory ([performance.md](performance.md)); `--ports=ns3` runs an ns-3 bridge instead | v1model | switched Ethernet or CSMA | `simple_v1model`, `fat-tree` |
 | `p4-ipv4-animation` | IPv4 forwarding with a NetAnim trace (`p4-ipv4-animation.xml`); needs the ns-3 module `netanim`, which the quick installation does not build | v1model | CSMA | `simple_v1model` |
 | `p4-voq-fabric-integration` | The VOQ + fabric traffic manager (`EnableVoqFabric`) end to end, and the default path | v1model | switched Ethernet | `simple_v1model` |
 | `p4-voq-fabric-throughput` | Goodput of the traffic manager path under overload | v1model | switched Ethernet | `simple_v1model` |

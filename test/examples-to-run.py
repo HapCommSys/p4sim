@@ -44,6 +44,8 @@ cpp_examples = [
     ("p4-topo-fattree", "True", "False"),
     ("p4-spine-leaf-topo --numFlows=10 --duration=2", "True", "False"),
     ("topo-fattree", "True", "False"),
+    ("p4-benchmark --packets=2000", "True", "False"),
+    ("p4-benchmark --topo=fattree --k=4 --ports=bridge --frameSize=1518 --load=0.1 --packets=100", "True", "False"),
     ("p4-v1model-ipv4-forwarding-bridge", "True", "False"),
     ("p4-v1model-ipv4-forwarding-bridge --channelType=csma", "True", "False"),
     ("p4-voq-fabric-integration", "True", "False"),
