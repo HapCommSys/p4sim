@@ -124,14 +124,6 @@ line (bridge ports only, the old timing model) and gets no more changes.
 Measured in [performance.md](performance.md) (November 2026); the shares are of
 the run time in the default build.
 
-- **BMv2 log messages built while the log is off.** BMv2's `BMLOG_DEBUG_PKT` and
-  `BMLOG_TRACE_PKT` evaluate their arguments (the packet ID as a string, hex dumps
-  of table keys) before the logger checks the level: 9 % of the run time with one
-  switch and 11 % in a fat tree, 28 % and 43 % of the instructions in the
-  optimized ns-3 build. Building BMv2 with `--disable-logging-macros` saves them,
-  but `BmLogLevel` `debug` and `trace` then log nothing. Proposal: upstream, check
-  the level in the macros (`should_log()`); until then, patch BMv2's `logger.h`
-  where `install.sh` and the `Dockerfile` build BMv2.
 - **Flow tables through the Python CLI.** Each switch starts BMv2's
   `simple_switch_CLI` to load its `FlowTablePath`: about 85 ms plus 0.2 ms per
   entry. A fat tree with k=16 (320 switches, 3075 entries each) takes 228 s to
@@ -158,6 +150,12 @@ the run time in the default build.
   - Upstream fix for BMv2's bundled spdlog (`registry.h`), which GCC rejects from
     C++20 on; until then, P4sim builds with a fixed copy of these headers
     (`CMakeLists.txt`, `patches/bmv2-spdlog-cxx20.patch`).
+  - Upstream fix for BMv2's log macros: `BMLOG_DEBUG` and `BMLOG_TRACE` evaluate
+    their arguments (packet IDs, table keys and entries as strings) before the
+    logger checks the level: 23 to 40 % of the instructions of a simulation while
+    the log is off ([performance.md](performance.md#build-options)). Until then,
+    `install.sh` and the `Dockerfile` build BMv2 with
+    `patches/bmv2-log-level-check.patch`; a BMv2 installed otherwise lacks it.
   - Find BMv2 with CMake imported targets instead of the fixed `/usr/local/lib`.
   - `set_pkg_config_env.sh` also writes `boost_system.pc` (Boost 1.83,
     `-lboost_system`), which P4sim does not use; Ubuntu 26.04 has Boost 1.90 and

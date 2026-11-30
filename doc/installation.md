@@ -37,7 +37,7 @@ passed test suites and examples.
 | Step | What | Where |
 |---|---|---|
 | `apt` | Build tools, CMake, Ninja, ccache, Thrift and the libraries of BMv2 and P4sim from Ubuntu; p4c, prebuilt, from the p4lang repository (`home:p4lang` on download.opensuse.org) | system |
-| `bmv2` | BMv2 1.15.8 from source: shared libraries, the targets `simple_switch` and `psa_switch`, and the runtime CLIs | `/usr/local` |
+| `bmv2` | BMv2 1.15.8 from source, with P4sim's patch for its log macros: shared libraries, the targets `simple_switch` and `psa_switch`, and the runtime CLIs | `/usr/local` |
 | `ns3` | Registers BMv2 for pkg-config (`set_pkg_config_env.sh`), configures ns-3 with the modules P4sim needs and P4sim's tests and examples, and builds it | the ns-3 tree |
 | `test` | p4c, the runtime CLIs, one example, then all test suites and examples of P4sim | |
 
@@ -60,9 +60,18 @@ P4sim, `./ns3 build` is enough.
   ./ns3 build
   ```
 
+- BMv2 gets one patch,
+  [patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch):
+  its log macros check the log level before they build their message. While the
+  BMv2 log is off (`BmLogLevel`, the default), simulations run 1.4 to 1.7 times
+  as fast ([performance.md](performance.md#build-options)); the log itself does
+  not change. The macros are compiled into BMv2's libraries, so the gain needs a
+  BMv2 built with the patch. A BMv2 that an earlier `install.sh` built is rebuilt
+  with it when `install.sh` (or `install.sh bmv2`) runs again; then `./ns3 build`.
 - If a BMv2 is installed in `/usr/local` already, for example by p4lang/tutorials,
-  `install.sh` uses it; `BMV2_REBUILD=1` replaces it by BMv2 1.15.8. A BMv2
-  elsewhere, such as the package `p4lang-bmv2` in `/usr`, is not used.
+  `install.sh` uses it; `BMV2_REBUILD=1` replaces it by BMv2 1.15.8 with the patch.
+  P4sim works with an unpatched BMv2, only slower. A BMv2 elsewhere, such as the
+  package `p4lang-bmv2` in `/usr`, is not used.
 - With a Python virtual environment or conda active: `install.sh` installs BMv2's
   Python modules for the system Python, but the runtime CLIs run the `python3`
   found first in `PATH`, so that environment needs the package `thrift`
@@ -120,6 +129,27 @@ Check that BMv2 is installed:
 ```bash
 simple_switch --version
 ```
+
+This BMv2 is built without P4sim's patch for its log macros
+([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)) and
+without optimisation (`-O0`): P4sim works with it, but runs slower
+([performance.md](performance.md#build-options)). To rebuild it with both, once
+P4sim is cloned (step 3), use the options of the tutorials' script
+(`install-p4dev-v8.sh`) without its `CXXFLAGS`:
+
+```bash
+cd ~/src/behavioral-model
+git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-log-level-check.patch
+./configure --with-pi --with-thrift --with-python_prefix=$HOME/src/p4dev-python-venv
+make
+sudo make install-strip
+sudo ldconfig
+sudo chown -R $(id -un):$(id -gn) ~/src/p4dev-python-venv/lib/python*/site-packages
+cd ~/workdir/ns3.39 && ./ns3 build
+```
+
+The `chown` gives the files that `make install-strip` writes into the Python
+environment back to you, as the tutorials' script does.
 
 ### 3. ns-3.39 and P4sim
 
