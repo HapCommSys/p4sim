@@ -78,6 +78,13 @@ line (bridge ports only, the old timing model) and gets no more changes.
     The flow-table file of a PNA switch (`bm_CLI` commands, also in the
     process) does not know the meter externs; `P4RuntimeApi` and `P4Controller`
     do.
+- **PIFOs** (`QueueScheduler` `Pifo`, [switch.md](switch.md#programmable-scheduling-pifos)).
+  - v1model output queues only: PSA, PNA and the VOQ + fabric traffic manager
+    have none yet.
+  - Next: more rank examples (LAS, EDF, and the approximations SP-PIFO and
+    AIFO on priority queues), then PIFO trees for hierarchical scheduling.
+  - A `P4QueueDisc` (P4 in an ns-3 queue disc, for NICs and hosts) waits for a
+    test with a P4 SmartNIC.
 - **The pipeline core** (`P4SwitchArch` 3) ignores `mcast_grp`, clones,
   resubmit and recirculation: a v1model program that floods (L2 learning, for
   example) sends nothing. It warns on stderr, once per switch for each of them.

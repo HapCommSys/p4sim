@@ -242,6 +242,44 @@ P4SwitchNetDevice::GetTypeId()
                           MakeBooleanAccessor(&P4SwitchNetDevice::m_enableVoqFabric),
                           MakeBooleanChecker())
 
+            .AddAttribute(
+                "QueueScheduler",
+                "How the output queues of a v1model switch pick the next packet of a port. "
+                "StrictPriority (the default): 8 queues per port, served in strict priority "
+                "by standard_metadata.priority. Pifo: one PIFO (push-in first-out queue) "
+                "per port, which sends the packet with the smallest rank first, of equal "
+                "ranks the one that came first; the ingress writes the rank into a field "
+                "of its metadata (RankField). Pifo: v1model only, not with EnableVoqFabric "
+                "(doc/switch.md).",
+                EnumValue(QUEUE_SCHEDULER_STRICT_PRIORITY),
+                P4SIM_MAKE_ENUM_ACCESSOR(QueueScheduler, &P4SwitchNetDevice::m_queueScheduler),
+                MakeEnumChecker(QUEUE_SCHEDULER_STRICT_PRIORITY,
+                                "StrictPriority",
+                                QUEUE_SCHEDULER_PIFO,
+                                "Pifo"))
+
+            .AddAttribute("RankField",
+                          "With QueueScheduler Pifo: the field of the P4 program's metadata "
+                          "that holds the rank of a packet, by its name (\"rank\" for "
+                          "meta.rank) or by its name in the BMv2 JSON (\"metadata_t.rank\"); "
+                          "up to 64 bits, compared as an unsigned number.",
+                          StringValue("rank"),
+                          MakeStringAccessor(&P4SwitchNetDevice::m_rankField),
+                          MakeStringChecker())
+
+            .AddAttribute(
+                "PifoDropPolicy",
+                "With QueueScheduler Pifo: what a full PIFO (QueueBufferSize packets) drops. "
+                "LargestRank (the default): the packet with the largest rank, which may be "
+                "the arriving one; of equal ranks, the one that came last. Arriving: the "
+                "arriving packet (tail drop).",
+                EnumValue(PIFO_DROP_LARGEST_RANK),
+                P4SIM_MAKE_ENUM_ACCESSOR(PifoDropPolicy, &P4SwitchNetDevice::m_pifoDropPolicy),
+                MakeEnumChecker(PIFO_DROP_LARGEST_RANK,
+                                "LargestRank",
+                                PIFO_DROP_ARRIVING,
+                                "Arriving"))
+
             .AddAttribute("TargetProfile",
                           "A target profile (doc/latency-model.md): the name of a profile in "
                           "the folder profiles/ (\"tofino-like\", \"cut-through-reference\") or "
@@ -453,6 +491,17 @@ P4SwitchNetDevice::DoInitialize()
                                                         << m_portChannels.size() << ") on node "
                                                         << (m_node ? m_node->GetId() : 0));
 
+    if (m_queueScheduler == QUEUE_SCHEDULER_PIFO)
+    {
+        NS_ABORT_MSG_IF(m_switchArch != P4SWITCH_ARCH_V1MODEL,
+                        "QueueScheduler Pifo works with v1model switches only");
+        NS_ABORT_MSG_IF(m_enableVoqFabric,
+                        "QueueScheduler Pifo does not work with EnableVoqFabric");
+        NS_ABORT_MSG_IF(m_targetProfile && m_targetProfile->queueCapacity == 0,
+                        "QueueScheduler Pifo needs output queues; target profile "
+                            << m_targetProfile->name << " has none (queue_capacity 0)");
+    }
+
     switch (m_switchArch)
     {
     case P4SWITCH_ARCH_V1MODEL:
@@ -467,6 +516,8 @@ P4SwitchNetDevice::DoInitialize()
                                                           m_InputBufferSizeHigh,
                                                           m_queueBufferSize);
         ConfigureCore(*m_v1modelSwitch);
+        // Before the flow table, which may set the queue depths
+        m_v1modelSwitch->SetQueueScheduler(m_queueScheduler, m_rankField, m_pifoDropPolicy);
         m_v1modelSwitch->InitializeSwitchFromP4Json(m_jsonPath);
         m_v1modelSwitch->LoadFlowTableToSwitch(m_flowTablePath);
         m_v1modelSwitch->SetEnableVoqFabric(m_enableVoqFabric);

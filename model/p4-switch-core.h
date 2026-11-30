@@ -566,6 +566,14 @@ class P4SwitchCore : public bm::Switch
     void CheckQueueingMetadata();
 
     /**
+     * @brief Called after a program swap, before the frames held during the swap
+     * enter the new program. Unlike swap_notify_(), which BMv2 calls while it
+     * holds its config lock, it may read the new program with get_config(). The
+     * default does nothing.
+     */
+    virtual void ProgramSwapped();
+
+    /**
      * @brief Add the Thrift services of the target to the Thrift server of this
      * switch, such as "simple_switch" for the commands that simple_switch_CLI adds
      * to the runtime CLI, with AddThriftService(). StartThriftServer() calls it

@@ -51,6 +51,7 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-latency` | What makes up the one-way delay through a switch: serialisation, propagation, `PipelineDelay` and queueing, which the P4 program measures itself (`deq_timedelta`) | v1model | switched Ethernet | `queueing` |
 | `p4-codel` | CoDel in the egress, as a programmable switch runs it [12]: two TCP flows through a 100 Mbps port with a queue of 1000 packets; CoDel keeps the time in the queue below its 5 ms target instead of about 99 ms, at the same goodput. `--aqm=none` turns it off; `--model=ns3` runs an ns-3 router with `CoDelQueueDisc` instead, as a baseline | v1model | switched Ethernet | `codel` |
 | `p4-red` | RED with ECN in the egress: a moving average of the queue depth decides which packets to mark (ECN-capable TCP) or, with `--ecn=0`, to drop; the queue stays short and the link busy | v1model | switched Ethernet | `red` |
+| `p4-pifo-stfq` | Programmable scheduling (`QueueScheduler` `Pifo`) [13]: the ingress computes the ranks of start-time fair queueing [14], weights 1:1:2 from the flow table, and three UDP flows of 60 Mbps share a 100 Mbps port 25:25:50 %. `--scheduler=strict` serves one FIFO instead: about a third each | v1model | switched Ethernet | `stfq` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
@@ -131,3 +132,7 @@ in `examples/CMakeLists.txt`, and a line in `test/examples-to-run.py`.
 11. [RFC 8289: Controlled Delay Active Queue Management](https://www.rfc-editor.org/rfc/rfc8289)
 12. R. Kundel et al.: P4-CoDel: Active Queue Management in Programmable Data Planes.
     IEEE NFV-SDN 2018
+13. A. Sivaraman et al.: Programmable Packet Scheduling at Line Rate. ACM SIGCOMM 2016
+14. P. Goyal, H. M. Vin, H. Cheng: Start-Time Fair Queueing: A Scheduling Algorithm for
+    Integrated Services Packet Switching Networks. IEEE/ACM Transactions on Networking,
+    1997

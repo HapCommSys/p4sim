@@ -402,6 +402,21 @@ class P4SwitchNetDevice : public NetDevice
         FLOW_TABLE_CLI,  //!< always the runtime CLI
     };
 
+    /// How the output queues of a v1model switch pick the next packet of a port
+    /// (the QueueScheduler attribute)
+    enum QueueScheduler
+    {
+        QUEUE_SCHEDULER_STRICT_PRIORITY, //!< 8 queues per port, in strict priority
+        QUEUE_SCHEDULER_PIFO,            //!< one PIFO per port, by the rank of the program
+    };
+
+    /// What a full PIFO drops (the PifoDropPolicy attribute)
+    enum PifoDropPolicy
+    {
+        PIFO_DROP_LARGEST_RANK, //!< the packet with the largest rank, the arriving one included
+        PIFO_DROP_ARRIVING,     //!< the arriving packet (tail drop)
+    };
+
     void SetJsonPath(const std::string& jsonPath);
     std::string GetJsonPath() const;
     void SetFlowTablePath(const std::string& flowTablePath);
@@ -592,6 +607,11 @@ class P4SwitchNetDevice : public NetDevice
     /// "EnableVoqFabric"; default false).  Propagated to the core in
     /// DoInitialize() before start_and_return_().
     bool m_enableVoqFabric{false};
+
+    /// "QueueScheduler", "RankField" and "PifoDropPolicy" attributes (v1model)
+    QueueScheduler m_queueScheduler{QUEUE_SCHEDULER_STRICT_PRIORITY};
+    std::string m_rankField{"rank"};                         //!< "RankField" attribute
+    PifoDropPolicy m_pifoDropPolicy{PIFO_DROP_LARGEST_RANK}; //!< "PifoDropPolicy" attribute
 
     // -----------------------------------------------------------------------
     // NetDevice state

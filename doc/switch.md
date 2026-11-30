@@ -101,6 +101,43 @@ A switch reserves its port at start-up, but its server binds the port only when
 it starts; if a program other than P4sim takes the port meanwhile, BMv2 cannot
 bind it and the simulation ends. `StartThriftServer` closes that gap.
 
+## Programmable scheduling: PIFOs
+
+With `QueueScheduler` `Pifo` (v1model), each output port has one PIFO (push-in
+first-out queue [1]) instead of eight priority queues: the P4 program writes a
+rank into a field of its user metadata, and the port sends the packet with the
+smallest rank first; packets of equal rank leave in the order they came. The
+switch reads the rank when the packet enters its queue, after the ingress. It
+finds the field by its name, `RankField` (default `rank`): a field of that name
+in any struct of the user metadata, or the full name, such as `metadata_t.rank`,
+if several structs have one. The field may have up to 64 bits. A program
+without such a field stops the simulation with a message that lists the
+metadata fields.
+
+- A PIFO holds `QueueBufferSize` packets; `set_queue_depth` without a priority
+  sets it for one port or all ports. When a PIFO is full, `PifoDropPolicy`
+  `LargestRank` (default) drops the packet with the largest rank, which is the
+  arriving one if its rank is not smaller (of equal ranks, the later one);
+  `Arriving` drops the arriving packet, a tail drop.
+  `P4CoreV1model::GetPifoDrops()` counts the drops.
+- `enq_qdepth` and `deq_qdepth` count the packets in the port's PIFO;
+  `priority` chooses no queue. `set_queue_rate` and `set_queue_depth` for one
+  priority do not apply and are ignored, with a warning on stderr (once per
+  command).
+- With one rank for all packets a PIFO is a FIFO, and with rank 7 − priority it
+  gives strict priority: the test suite `p4-pifo` checks that both send the same
+  frames at the same times as the priority queues.
+- `TransferBufferSize` works as with the priority queues; a program swap
+  (`EnableSwap`) finds the rank field of the new program. PSA, PNA,
+  `EnableVoqFabric` and a target profile without queues have no PIFOs: the
+  switch stops with a message.
+
+[`p4-pifo-stfq`](examples.md) computes the ranks of start-time fair queueing in
+the ingress and shares a port by weights.
+
+[1] A. Sivaraman et al., "Programmable Packet Scheduling at Line Rate", ACM
+SIGCOMM 2016.
+
 ## Time and random numbers in the P4 program
 
 The timestamps that the P4 program reads count simulation time in nanoseconds
