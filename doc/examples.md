@@ -49,6 +49,8 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-queue-test` | Three UDP flows with different priorities through one switch | v1model | P4 point-to-point | `qos` |
 | `p4-priority-queues` | Strict-priority queues: the P4 program maps a UDP port to priority 7, so a small flow passes a congested port without queueing delay; the egress counts time in the queue and queue depth per queue in registers. `--priority=0` puts both flows in one queue | v1model | switched Ethernet | `queueing` |
 | `p4-latency` | What makes up the one-way delay through a switch: serialisation, propagation, `PipelineDelay` and queueing, which the P4 program measures itself (`deq_timedelta`) | v1model | switched Ethernet | `queueing` |
+| `p4-codel` | CoDel in the egress, as a programmable switch runs it [12]: two TCP flows through a 100 Mbps port with a queue of 1000 packets; CoDel keeps the time in the queue near its 5 ms target instead of about 95 ms, at the same goodput. `--aqm=none` turns it off | v1model | switched Ethernet | `codel` |
+| `p4-red` | RED with ECN in the egress: a moving average of the queue depth decides which packets to mark (ECN-capable TCP) or, with `--ecn=0`, to drop; the queue stays short and the link busy | v1model | switched Ethernet | `red` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
@@ -61,6 +63,25 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-p2p-custom-header-test` | Two P4 point-to-point devices add and parse a custom header (no switch) | – | P4 point-to-point | – |
 
 [traffic-manager.md](traffic-manager.md) explains the three `p4-voq-fabric-*` examples.
+
+`p4-codel` and `p4-red` do active queue management where a switch such as Tofino does
+it: in the egress pipeline, which runs when a packet leaves its queue and sees its time
+in the queue (`deq_timedelta`) and the depth it found (`enq_qdepth`). CoDel [11] drops
+there, as it drops at dequeue. Its control law, interval / √count, comes from a table (`control_law.py` writes its entries), as a
+switch cannot take a square root. The same network as `p4-codel` with an ns-3 router and
+ns-3's `CoDelQueueDisc` instead of the switch gives nearly the same result (ns-3.39,
+10 s):
+
+| Queue of the 100 Mbps port | Goodput | Time in the queue: mean | max | Dropped by CoDel |
+|---|--:|--:|--:|--:|
+| P4 switch, CoDel in the egress | 95.4 Mbps | 3.9 ms | 46 ms | 14 |
+| ns-3 router, `CoDelQueueDisc` | 95.7 Mbps | 3.7 ms | 56 ms | 19 |
+| P4 switch, no AQM | 95.6 Mbps | 94.9 ms | 121 ms | – |
+| ns-3 router, FIFO of 1000 packets | 96.4 Mbps | 93.6 ms | 120 ms | – |
+
+(The ns-3 links carry 2 bytes of PPP header instead of 14 of Ethernet, hence slightly
+more goodput.)
+
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).
 
@@ -96,3 +117,6 @@ in `examples/CMakeLists.txt`, and a line in `test/examples-to-run.py`.
 8. [p4lang/tutorials: ecn](https://github.com/p4lang/tutorials/tree/master/exercises/ecn)
 9. [p4lang/tutorials: mri](https://github.com/p4lang/tutorials/tree/master/exercises/mri)
 10. [p4lang/tutorials: multicast](https://github.com/p4lang/tutorials/tree/master/exercises/multicast)
+11. [RFC 8289: Controlled Delay Active Queue Management](https://www.rfc-editor.org/rfc/rfc8289)
+12. R. Kundel et al.: P4-CoDel: Active Queue Management in Programmable Data Planes.
+    IEEE NFV-SDN 2018
