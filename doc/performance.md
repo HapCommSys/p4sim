@@ -10,7 +10,7 @@ runtime CLI (`FlowTableLoader` `Cli`) in the same build.
 ## Summary
 
 - **One switch** forwards about **45,000 packets per wall-clock second** in the
-  default build (the Docker image's), both hosts included: 100,000 CPU cycles per
+  default build with BMv2 as released, both hosts included: 100,000 CPU cycles per
   packet, the same for 64-byte and 1518-byte frames. With an ns-3
   `BridgeNetDevice` and CSMA links in its place the same network runs at 100,000
   packets/s (44,000 cycles): the P4 switch costs about 55,000 cycles, 12 µs, per
@@ -28,12 +28,20 @@ runtime CLI (`FlowTableLoader` `Cli`) in the same build.
   fat tree; 9 to 11 % of the time (a quarter to 40 % of the instructions) builds
   BMv2 log messages that are never printed. The hosts' UDP/IP stacks take 36 %
   with one switch, P4sim's device, channel and queues 16 to 20 %.
+- **BMv2 log patch.** The `Dockerfile` and `install.sh` now build BMv2 with
+  [patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch),
+  which makes its log macros check the level before they build their message: in
+  the default build one switch and k=8 run 1.4 times and k=4 1.5 to 1.7 times as
+  fast, and `BmLogLevel` logs the same lines as before. It saves the same
+  instructions as `--disable-logging-macros`. The other tables on this page were
+  measured without it.
 - **Build options.** BMv2 is already built with `-O2` (the TODO item was
   outdated). ns-3's `optimized` profile makes one switch 1.7 times as fast (76,600
   packets/s) but a fat tree only 1.1 to 1.2 times, as BMv2 dominates there;
   BMv2's `--disable-logging-macros` adds 1.3 to 1.8 times. Together: one switch
   2.4 times, k=4 2.2 times, k=8 1.4 times as fast. Each costs a feature, so
-  neither is a good default. `-O3` for BMv2 changes nothing.
+  neither is a good default; the log patch gives the gain of
+  `--disable-logging-macros` without its cost. `-O3` for BMv2 changes nothing.
 
 ## How long will my simulation take?
 
@@ -78,7 +86,7 @@ wall time ≈ start-up + packets sent × switch hops per packet × time per hop
 | Machine | AMD Ryzen 7 PRO 7840U (8 cores, 16 threads, 16 MB L3), WSL2 on Windows 11, 16 vCPUs, 14 GB |
 | Container | `p4sim:ci-339` (this repository's `Dockerfile`, Ubuntu 24.04, GCC 13.3), `--cpus=6 --memory=10g` |
 | ns-3 | ns-3.39, build profile `default` (`-O2 -g`, `NS_LOG` and `NS_ASSERT` compiled in), unless stated |
-| BMv2 | 1.15.8, `./configure --with-thrift` (`-g -O2`, logging macros and event logger on), unless stated |
+| BMv2 | 1.15.8 as released (without the log patch), `./configure --with-thrift` (`-g -O2`, logging macros and event logger on), unless stated |
 | Runs | each configuration 3 times, the runs of all configurations taking turns; the tables give the median |
 
 Wall-clock rates depend on the clock of the CPU, and a laptop CPU runs much slower
@@ -228,7 +236,8 @@ the C and C++ libraries (`malloc`, `memcpy`, `std::string`, ...) and in ns-3's
   (`Packet::get_unique_id()`) and hex dumps of table keys, before the logger
   checks the level. With `BmLogLevel` off (the default) every packet still pays
   for them: 9 to 11 % of the time, and 28 % (one switch) to 43 % (fat tree) of the
-  instructions of the optimized build (next section).
+  instructions of the optimized build (next section). P4sim's log patch for BMv2
+  makes the macros check the level first ([Build options](#build-options)).
 - **Fields by name.** P4sim's v1model core reads and writes about ten
   `standard_metadata` and intrinsic fields per packet with
   `phv->get_field("standard_metadata.egress_spec")` and finds its parser,
@@ -252,8 +261,8 @@ its log messages 12 % and 15 %.
 
 | Build | BMv2 | ns-3 |
 |---|---|---|
-| `Dockerfile` | `./configure --with-thrift`: autoconf's default `-g -O2` (checked in the `Makefile` that configure writes), logging macros and event logger on; `make install-strip` | profile `default`: `-O2 -g`, `NS_LOG` and `NS_ASSERT` on |
-| `install.sh` | `-O2 -g0`, logging macros and event logger on | profile `default` |
+| `Dockerfile` | `./configure --with-thrift`: autoconf's default `-g -O2` (checked in the `Makefile` that configure writes), logging macros and event logger on; `make install-strip`; the log patch | profile `default`: `-O2 -g`, `NS_LOG` and `NS_ASSERT` on |
+| `install.sh` | `-O2 -g0`, logging macros and event logger on; the log patch | profile `default` |
 
 So BMv2 has been built with optimisation all along; the TODO item "Build BMv2 with
 optimisation (-O2)" was outdated.
@@ -270,8 +279,12 @@ with a single packet; wall clock as in the tables above, on an idle machine.
 | B | optimized | `-O2` | 149,000 / 155,000 / 156,000 | 58,500 / 62,100 / 139,000 | 76,600 |
 | C | optimized | `-O2`, `--disable-logging-macros` | 107,000 / 89,000 / 91,000 | – | 106,500 |
 | D | optimized | `-O3`, `--disable-logging-macros` | 107,000 / 89,000 / 91,000 | 42,300 / 34,200 / 109,000 | 112,100 |
+| E | default | `-O2`, log patch | 143,000 / 102,000 / 104,000 | 70,300 / 41,500 / 117,000 | 63,600 |
 
 C's cycles are missing: another container was building while they were counted.
+E was measured later, next to A again: A's instructions were the same, its cycles
+101,000 / 72,000 / 164,000 (k=8's cycles vary most with the other load on the
+machine).
 The ns-3 bridge without P4: 89,000 instructions and 44,000 cycles per packet in
 the default profile, 48,000 and 21,000 in the optimized one (218,000 packets/s).
 
@@ -288,6 +301,16 @@ the default profile, 48,000 and 21,000 in the optimized one (218,000 packets/s).
 - Together (D against A): one switch 2.4 times as fast (cycles 99,500 → 42,300),
   k=4 2.2 times (76,800 → 34,200), k=8 1.4 times (151,000 → 109,000): at k=8 the
   cache misses remain.
+- The log patch (E against A, measured one after the other) saves 23 % of the
+  instructions with one switch and 39 to 40 % per hop in a fat tree: 42,400,
+  66,300 and 65,100, as many as `--disable-logging-macros` saves (B against C:
+  42,000, 66,000 and 65,000; BMv2 is built the same for both ns-3 profiles). The
+  cycles fall 1.44 times (one switch), 1.73 times (k=4) and 1.40 times (k=8).
+  Wall clock, the runs with and without the patch taking turns: one switch 44,800
+  → 63,600 packets/s, k=4 69,500 → 106,500 and k=8 31,700 → 45,100 switch
+  frames/s (1.42, 1.53 and 1.42 times). The BMv2 log at `debug` and `trace` is
+  the same, line for line (time stamps and thread IDs aside; two examples and two
+  test suites), and `off` writes none either way.
 - BMv2 `-O3` instead of `-O2` (D against C): the same instructions, and the
   wall-clock rates within the noise (106,500 and 112,100). No gain worth a change.
 - BMv2's `--disable-elogger` was not measured: the profile shows no time in the
@@ -301,9 +324,11 @@ the default profile, 48,000 and 21,000 in the optimized one (218,000 packets/s).
 | BMv2 `--disable-logging-macros` | `BmLogLevel` `debug` and `trace` log nothing: the per-packet trace of the pipeline, the way to debug a P4 program ([examples.md](examples.md)), is gone. `info` and above still work. |
 | BMv2 `--disable-elogger` | The `tofino-like` target profile stops with an error: its latency model needs BMv2's pipeline events. |
 | BMv2 `-O3` | Nothing, and no gain. |
+| BMv2 with the log patch | Nothing: `BmLogLevel` logs the same lines. |
 
-None of these is a good default for the image or `install.sh`, which serve
-learning and debugging first, so they keep their flags.
+The first four are no good default for the image or `install.sh`, which serve
+learning and debugging first, so they keep their flags; the log patch costs
+nothing, so both apply it.
 
 ## Recommendations
 
@@ -312,12 +337,14 @@ Ranked by gain for the cost.
 | # | What | Gain (measured) | Cost |
 |--:|---|---|---|
 | 1 | For long or large runs, configure ns-3 with `--build-profile=optimized` (or `release`) | one switch 1.7 times as fast, fat trees 1.1 to 1.2 times | one configure; no `NS_LOG` output |
-| 2 | Make BMv2's log macros check the level before they build their message: upstream, and as a patch where `install.sh` and the `Dockerfile` build BMv2 | up to the effect of `--disable-logging-macros`: 28 to 43 % of the instructions, 1.3 to 1.8 times the speed, without losing `BmLogLevel` | a small patch to `logger.h`, a BMv2 rebuild |
+| 2 | Make BMv2's log macros check the level before they build their message. Done where `install.sh` and the `Dockerfile` build BMv2 (`patches/bmv2-log-level-check.patch`); upstream proposal pending | the effect of `--disable-logging-macros` without losing `BmLogLevel`: in the default build 23 to 40 % of the instructions, 1.4 to 1.7 times the speed | a BMv2 rebuild for a BMv2 installed otherwise |
 | 3 | Done: flow tables load in the process (`FlowTableLoader` `Auto`, the default) instead of one Python CLI per switch | init of k=16 from 228 s to 3.9 s, k=8 from 12 s to 0.4 s; 3 file descriptors per switch instead of 8 | – |
 | 4 | Raise the soft limit of open files to the hard limit when switches start | more than about 330 switches (120 with the runtime CLI) without `ulimit -n` | a few lines |
 | 5 | Resolve the PHV fields and P4 objects that the v1model core uses once per program | 3 to 4 %, more in large networks | small |
 | 6 | Use switched-Ethernet ports instead of CSMA bridge ports | 25 to 30 % per packet; no CSMA losses at line rate | a choice in the user's script |
 | – | BMv2 `-O3`, `--disable-elogger` | none | – |
 
-Until 2 lands, runs that need no BMv2 log can use a BMv2 built with
-`--disable-logging-macros`. doc/TODO.md lists 2, 4 and 5 with their shares.
+A BMv2 without the patch (an earlier image or `install.sh`, p4lang/tutorials)
+works as before, without the gain of 2: build the image again, or run
+`install.sh` again (`BMV2_REBUILD=1` for a BMv2 that it did not build).
+doc/TODO.md lists 4 and 5 with their shares.

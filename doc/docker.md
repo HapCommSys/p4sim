@@ -23,6 +23,13 @@ ns-3.40 on) builds it with that ns-3 instead.
 
 - The image has the ns-3 modules that P4sim needs (and those that `netanim` needs),
   with tests and examples. BMv2 is built with optimisation, without PI.
+- BMv2 gets P4sim's patch for its log macros
+  ([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)):
+  they check the log level before they build their message, so that simulations
+  run 1.4 to 1.7 times as fast while the BMv2 log is off
+  ([performance.md](performance.md#build-options)). An image built before this
+  patch works as before, without the gain, until it is built again. A change to
+  the patch rebuilds BMv2 and the ns-3 modules after it.
 - `--build-arg NS3_FILTER=p4sim` builds the tests and examples of P4sim only, not
   those of the other ns-3 modules, which halves the time of the ns-3 build. The CI
   builds the image this way.

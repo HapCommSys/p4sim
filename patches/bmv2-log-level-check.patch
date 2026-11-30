@@ -1,0 +1,55 @@
+BMv2's macros BMLOG_DEBUG and BMLOG_TRACE, and BMLOG_DEBUG_PKT, BMLOG_TRACE_PKT
+and BMLOG_TRACE_SI_PKT, which expand to them, evaluate their arguments before
+spdlog checks the log level: the packet ID as a string, table keys and entries
+as hex dumps, the source of actions and conditions. With the log off, the
+default of P4sim, every packet still pays for these strings
+(doc/performance.md). This change for BMv2 1.15.8 (include/bm/bm_sim/logger.h)
+checks the level first, with spdlog's should_log(), so that a message below the
+level costs a load and a compare; the messages that are logged do not change.
+The macros are compiled into BMv2's libraries: install.sh and the Dockerfile
+apply this patch (git apply) before they build BMv2.
+The lines below are from BMv2 (Copyright 2013-present Barefoot Networks, Inc.),
+under the Apache License 2.0.
+
+diff --git a/include/bm/bm_sim/logger.h b/include/bm/bm_sim/logger.h
+index 6ef7c3a..e90dba8 100644
+--- a/include/bm/bm_sim/logger.h
++++ b/include/bm/bm_sim/logger.h
+@@ -108,18 +108,33 @@ class Logger {
+ 
+ }  // namespace bm
+ 
++// BMLOG_DEBUG and BMLOG_TRACE check the log level before they evaluate their
++// arguments: most of these messages are below the level of the logger, and
++// building them (packet ids, table keys and entries as strings) costs far more
++// than the check. They keep the trailing semicolon of the former one-line
++// macros, so that every call site that compiled before still compiles.
+ #ifdef BM_LOG_DEBUG_ON
+ //! Preferred way (because can be disabled at compile time) to log a debug
+-//! message. Is enabled by preprocessor BM_LOG_DEBUG_ON.
+-#define BMLOG_DEBUG(...) bm::Logger::get()->debug(__VA_ARGS__);
++//! message. Is enabled by preprocessor BM_LOG_DEBUG_ON. The arguments are only
++//! evaluated if the logger logs debug messages.
++#define BMLOG_DEBUG(...)                                       \
++  do {                                                         \
++    if (bm::Logger::get()->should_log(spdlog::level::debug))   \
++      bm::Logger::get()->debug(__VA_ARGS__);                   \
++  } while (0);
+ #else
+ #define BMLOG_DEBUG(...)
+ #endif
+ 
+ #ifdef BM_LOG_TRACE_ON
+ //! Preferred way (because can be disabled at compile time) to log a trace
+-//! message. Is enabled by preprocessor BM_LOG_TRACE_ON.
+-#define BMLOG_TRACE(...) bm::Logger::get()->trace(__VA_ARGS__);
++//! message. Is enabled by preprocessor BM_LOG_TRACE_ON. The arguments are only
++//! evaluated if the logger logs trace messages.
++#define BMLOG_TRACE(...)                                       \
++  do {                                                         \
++    if (bm::Logger::get()->should_log(spdlog::level::trace))   \
++      bm::Logger::get()->trace(__VA_ARGS__);                   \
++  } while (0);
+ #else
+ #define BMLOG_TRACE(...)
+ #endif
