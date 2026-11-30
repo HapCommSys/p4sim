@@ -23,6 +23,8 @@
         ["tmp_15", 32, false],
         ["tmp_16", 32, false],
         ["tmp_17", 32, false],
+        ["tmp_18", 32, false],
+        ["tmp_19", 32, false],
         ["gap_0", 48, false],
         ["port_1", 32, false],
         ["n_0", 32, false],
@@ -33,13 +35,15 @@
         ["firstAbove_0", 48, false],
         ["inDropping_0", 1, false],
         ["next_0", 48, false],
+        ["scheduleNext_0", 1, false],
         ["count_0", 32, false],
         ["drop_2", 1, false],
-        ["schedule_0", 1, false],
+        ["lookUp_0", 1, false],
+        ["base_0", 48, false],
         ["last_0", 32, false],
         ["d_0", 32, false],
         ["metadata_t.count", 32, false],
-        ["_padding_0", 3, false]
+        ["_padding_0", 2, false]
       ]
     },
     {
@@ -214,7 +218,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 216,
+        "line" : 235,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -230,7 +234,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 104,
+        "line" : 109,
         "column" : 24,
         "source_fragment" : "codel_on"
       },
@@ -242,7 +246,7 @@
       "id" : 1,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 105,
+        "line" : 110,
         "column" : 29,
         "source_fragment" : "first_above_time"
       },
@@ -254,7 +258,7 @@
       "id" : 2,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 106,
+        "line" : 111,
         "column" : 28,
         "source_fragment" : "dropping"
       },
@@ -266,7 +270,7 @@
       "id" : 3,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 107,
+        "line" : 112,
         "column" : 29,
         "source_fragment" : "drop_next"
       },
@@ -274,11 +278,23 @@
       "bitwidth" : 48
     },
     {
-      "name" : "MyEgress.drop_count",
+      "name" : "MyEgress.schedule_next",
       "id" : 4,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 108,
+        "line" : 113,
+        "column" : 28,
+        "source_fragment" : "schedule_next"
+      },
+      "size" : 8,
+      "bitwidth" : 1
+    },
+    {
+      "name" : "MyEgress.drop_count",
+      "id" : 5,
+      "source_info" : {
+        "filename" : "codel.p4",
+        "line" : 114,
         "column" : 29,
         "source_fragment" : "drop_count"
       },
@@ -287,10 +303,10 @@
     },
     {
       "name" : "MyEgress.last_count",
-      "id" : 5,
+      "id" : 6,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 109,
+        "line" : 115,
         "column" : 29,
         "source_fragment" : "last_count"
       },
@@ -299,10 +315,10 @@
     },
     {
       "name" : "MyEgress.packets",
-      "id" : 6,
+      "id" : 7,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 111,
+        "line" : 117,
         "column" : 29,
         "source_fragment" : "packets"
       },
@@ -311,10 +327,10 @@
     },
     {
       "name" : "MyEgress.queue_time",
-      "id" : 7,
+      "id" : 8,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 112,
+        "line" : 118,
         "column" : 29,
         "source_fragment" : "queue_time"
       },
@@ -323,10 +339,10 @@
     },
     {
       "name" : "MyEgress.max_queue_time",
-      "id" : 8,
+      "id" : 9,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 113,
+        "line" : 119,
         "column" : 29,
         "source_fragment" : "max_queue_time"
       },
@@ -335,10 +351,10 @@
     },
     {
       "name" : "MyEgress.drops",
-      "id" : 9,
+      "id" : 10,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 114,
+        "line" : 120,
         "column" : 29,
         "source_fragment" : "drops"
       },
@@ -364,7 +380,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 81,
+            "line" : 86,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -386,7 +402,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 81,
+            "line" : 86,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -417,7 +433,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 84,
+            "line" : 89,
             "column" : 8,
             "source_fragment" : "std.egress_spec = port"
           }
@@ -448,7 +464,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 118,
+            "line" : 124,
             "column" : 8,
             "source_fragment" : "gap = g"
           }
@@ -456,7 +472,7 @@
       ]
     },
     {
-      "name" : "codel140",
+      "name" : "codel146",
       "id" : 4,
       "runtime_data" : [],
       "primitives" : [
@@ -487,7 +503,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 140,
+            "line" : 146,
             "column" : 33,
             "source_fragment" : "port"
           }
@@ -510,7 +526,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 140,
+            "line" : 146,
             "column" : 12,
             "source_fragment" : "max_queue_time.write(port, sojourn)"
           }
@@ -518,7 +534,7 @@
       ]
     },
     {
-      "name" : "codel128",
+      "name" : "codel134",
       "id" : 5,
       "runtime_data" : [],
       "primitives" : [
@@ -549,7 +565,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 128,
+            "line" : 134,
             "column" : 16,
             "source_fragment" : "port = (bit<32>) std.egress_port"
           }
@@ -581,7 +597,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 132,
+            "line" : 138,
             "column" : 24,
             "source_fragment" : "port"
           }
@@ -604,7 +620,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 132,
+            "line" : 138,
             "column" : 8,
             "source_fragment" : "packets.read(n, port)"
           }
@@ -636,7 +652,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 133,
+            "line" : 139,
             "column" : 22,
             "source_fragment" : "port"
           }
@@ -678,7 +694,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 133,
+            "line" : 139,
             "column" : 28,
             "source_fragment" : "n + 1"
           }
@@ -701,7 +717,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 133,
+            "line" : 139,
             "column" : 8,
             "source_fragment" : "packets.write(port, n + 1)"
           }
@@ -733,7 +749,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 135,
+            "line" : 141,
             "column" : 31,
             "source_fragment" : "port"
           }
@@ -756,7 +772,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 135,
+            "line" : 141,
             "column" : 8,
             "source_fragment" : "queue_time.read(total, port)"
           }
@@ -788,7 +804,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 136,
+            "line" : 142,
             "column" : 25,
             "source_fragment" : "port"
           }
@@ -840,7 +856,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 136,
+            "line" : 142,
             "column" : 31,
             "source_fragment" : "total + (bit<64>) sojourn"
           }
@@ -863,7 +879,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 136,
+            "line" : 142,
             "column" : 8,
             "source_fragment" : "queue_time.write(port, total + (bit<64>) sojourn)"
           }
@@ -895,7 +911,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 138,
+            "line" : 144,
             "column" : 37,
             "source_fragment" : "port"
           }
@@ -918,7 +934,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 138,
+            "line" : 144,
             "column" : 8,
             "source_fragment" : "max_queue_time.read(longest, port)"
           }
@@ -926,7 +942,7 @@
       ]
     },
     {
-      "name" : "codel153",
+      "name" : "codel160",
       "id" : 6,
       "runtime_data" : [],
       "primitives" : [
@@ -944,7 +960,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 153,
+            "line" : 160,
             "column" : 16,
             "source_fragment" : "firstAbove = 0"
           }
@@ -952,7 +968,7 @@
       ]
     },
     {
-      "name" : "codel155",
+      "name" : "codel162",
       "id" : 7,
       "runtime_data" : [],
       "primitives" : [
@@ -993,7 +1009,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 155,
+            "line" : 162,
             "column" : 16,
             "source_fragment" : "firstAbove = now + INTERVAL"
           }
@@ -1001,7 +1017,7 @@
       ]
     },
     {
-      "name" : "codel157",
+      "name" : "codel164",
       "id" : 8,
       "runtime_data" : [],
       "primitives" : [
@@ -1029,7 +1045,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 157,
+            "line" : 164,
             "column" : 16,
             "source_fragment" : "okToDrop = true"
           }
@@ -1037,7 +1053,7 @@
       ]
     },
     {
-      "name" : "codel149",
+      "name" : "codel156",
       "id" : 9,
       "runtime_data" : [],
       "primitives" : [
@@ -1065,7 +1081,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 149,
+            "line" : 156,
             "column" : 17,
             "source_fragment" : "okToDrop = false"
           }
@@ -1097,7 +1113,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 151,
+            "line" : 158,
             "column" : 46,
             "source_fragment" : "port"
           }
@@ -1120,7 +1136,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 151,
+            "line" : 158,
             "column" : 12,
             "source_fragment" : "first_above_time.read(firstAbove, port)"
           }
@@ -1128,7 +1144,7 @@
       ]
     },
     {
-      "name" : "codel173",
+      "name" : "codel185",
       "id" : 10,
       "runtime_data" : [],
       "primitives" : [
@@ -1137,7 +1153,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "drop_2"]
+              "value" : ["scalars", "lookUp_0"]
             },
             {
               "type" : "expression",
@@ -1156,86 +1172,15 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 173,
+            "line" : 185,
             "column" : 20,
-            "source_fragment" : "drop = true"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "count_0"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "+",
-                      "left" : {
-                        "type" : "field",
-                        "value" : ["scalars", "count_0"]
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0x00000001"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "codel.p4",
-            "line" : 174,
-            "column" : 20,
-            "source_fragment" : "count = count + 1"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "schedule_0"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "b2d",
-                  "left" : null,
-                  "right" : {
-                    "type" : "bool",
-                    "value" : true
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "codel.p4",
-            "line" : 175,
-            "column" : 20,
-            "source_fragment" : "schedule = true"
+            "source_fragment" : "lookUp = true"
           }
         }
       ]
     },
     {
-      "name" : "codel171",
+      "name" : "codel182",
       "id" : 11,
       "runtime_data" : [],
       "primitives" : [
@@ -1253,15 +1198,34 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 171,
+            "line" : 182,
             "column" : 20,
             "source_fragment" : "inDropping = 0"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "scheduleNext_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00"
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 183,
+            "column" : 20,
+            "source_fragment" : "scheduleNext = 0"
           }
         }
       ]
     },
     {
-      "name" : "codel185",
+      "name" : "codel196",
       "id" : 12,
       "runtime_data" : [],
       "primitives" : [
@@ -1302,7 +1266,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 185,
+            "line" : 196,
             "column" : 20,
             "source_fragment" : "count = delta"
           }
@@ -1310,7 +1274,7 @@
       ]
     },
     {
-      "name" : "codel187",
+      "name" : "codel198",
       "id" : 13,
       "runtime_data" : [],
       "primitives" : [
@@ -1328,7 +1292,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 187,
+            "line" : 198,
             "column" : 20,
             "source_fragment" : "count = 1"
           }
@@ -1336,7 +1300,7 @@
       ]
     },
     {
-      "name" : "codel178",
+      "name" : "codel190",
       "id" : 14,
       "runtime_data" : [],
       "primitives" : [
@@ -1364,7 +1328,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 178,
+            "line" : 190,
             "column" : 16,
             "source_fragment" : "drop = true"
           }
@@ -1383,7 +1347,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 179,
+            "line" : 191,
             "column" : 16,
             "source_fragment" : "inDropping = 1"
           }
@@ -1415,7 +1379,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 182,
+            "line" : 193,
             "column" : 38,
             "source_fragment" : "port"
           }
@@ -1438,7 +1402,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 182,
+            "line" : 193,
             "column" : 16,
             "source_fragment" : "last_count.read(last, port)"
           }
@@ -1446,7 +1410,7 @@
       ]
     },
     {
-      "name" : "codel189",
+      "name" : "codel200",
       "id" : 15,
       "runtime_data" : [],
       "primitives" : [
@@ -1477,7 +1441,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 189,
+            "line" : 200,
             "column" : 33,
             "source_fragment" : "port"
           }
@@ -1500,7 +1464,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 189,
+            "line" : 200,
             "column" : 16,
             "source_fragment" : "last_count.write(port, count)"
           }
@@ -1510,7 +1474,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "next_0"]
+              "value" : ["scalars", "base_0"]
             },
             {
               "type" : "field",
@@ -1519,9 +1483,9 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 190,
+            "line" : 201,
             "column" : 16,
-            "source_fragment" : "next = now"
+            "source_fragment" : "base = now"
           }
         },
         {
@@ -1529,7 +1493,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "schedule_0"]
+              "value" : ["scalars", "lookUp_0"]
             },
             {
               "type" : "expression",
@@ -1548,15 +1512,15 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 191,
+            "line" : 202,
             "column" : 16,
-            "source_fragment" : "schedule = true"
+            "source_fragment" : "lookUp = true"
           }
         }
       ]
     },
     {
-      "name" : "codel159",
+      "name" : "codel166",
       "id" : 16,
       "runtime_data" : [],
       "primitives" : [
@@ -1587,7 +1551,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 159,
+            "line" : 166,
             "column" : 35,
             "source_fragment" : "port"
           }
@@ -1610,7 +1574,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 159,
+            "line" : 166,
             "column" : 12,
             "source_fragment" : "first_above_time.write(port, firstAbove)"
           }
@@ -1642,7 +1606,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 162,
+            "line" : 169,
             "column" : 38,
             "source_fragment" : "port"
           }
@@ -1665,7 +1629,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 162,
+            "line" : 169,
             "column" : 12,
             "source_fragment" : "dropping.read(inDropping, port)"
           }
@@ -1697,7 +1661,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 164,
+            "line" : 171,
             "column" : 33,
             "source_fragment" : "port"
           }
@@ -1720,7 +1684,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 164,
+            "line" : 171,
             "column" : 12,
             "source_fragment" : "drop_next.read(next, port)"
           }
@@ -1752,7 +1716,62 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 166,
+            "line" : 173,
+            "column" : 45,
+            "source_fragment" : "port"
+          }
+        },
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "scheduleNext_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "MyEgress.schedule_next"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_13"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 173,
+            "column" : 12,
+            "source_fragment" : "schedule_next.read(scheduleNext, port)"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_14"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["standard_metadata", "egress_port"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 175,
             "column" : 35,
             "source_fragment" : "port"
           }
@@ -1770,12 +1789,12 @@
             },
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_13"]
+              "value" : ["scalars", "tmp_14"]
             }
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 166,
+            "line" : 175,
             "column" : 12,
             "source_fragment" : "drop_count.read(count, port)"
           }
@@ -1804,7 +1823,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 167,
+            "line" : 177,
             "column" : 17,
             "source_fragment" : "drop = false"
           }
@@ -1814,7 +1833,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "schedule_0"]
+              "value" : ["scalars", "lookUp_0"]
             },
             {
               "type" : "expression",
@@ -1833,15 +1852,34 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 168,
+            "line" : 178,
             "column" : 17,
-            "source_fragment" : "schedule = false"
+            "source_fragment" : "lookUp = false"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "base_0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "next_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 179,
+            "column" : 20,
+            "source_fragment" : "base = next"
           }
         }
       ]
     },
     {
-      "name" : "codel194",
+      "name" : "codel205",
       "id" : 17,
       "runtime_data" : [],
       "primitives" : [
@@ -1859,7 +1897,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 194,
+            "line" : 205,
             "column" : 16,
             "source_fragment" : "meta.count = count"
           }
@@ -1867,7 +1905,7 @@
       ]
     },
     {
-      "name" : "codel196",
+      "name" : "codel207",
       "id" : 18,
       "runtime_data" : [],
       "primitives" : [
@@ -1890,7 +1928,7 @@
                       "op" : "+",
                       "left" : {
                         "type" : "field",
-                        "value" : ["scalars", "next_0"]
+                        "value" : ["scalars", "base_0"]
                       },
                       "right" : {
                         "type" : "field",
@@ -1908,16 +1946,132 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 196,
+            "line" : 207,
             "column" : 16,
-            "source_fragment" : "next = next + gap"
+            "source_fragment" : "next = base + gap"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "scheduleNext_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00"
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 208,
+            "column" : 16,
+            "source_fragment" : "scheduleNext = 0"
           }
         }
       ]
     },
     {
-      "name" : "codel203",
+      "name" : "codel212",
       "id" : 19,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "drop_2"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "b2d",
+                  "left" : null,
+                  "right" : {
+                    "type" : "bool",
+                    "value" : true
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 212,
+            "column" : 16,
+            "source_fragment" : "drop = true"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "count_0"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "count_0"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x00000001"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 213,
+            "column" : 16,
+            "source_fragment" : "count = count + 1"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "scheduleNext_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x01"
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 214,
+            "column" : 16,
+            "source_fragment" : "scheduleNext = 1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "codel222",
+      "id" : 20,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -1930,7 +2084,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 203,
+            "line" : 222,
             "column" : 16,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -1953,7 +2107,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 205,
+            "line" : 224,
             "column" : 16,
             "source_fragment" : "drops.read(d, port)"
           }
@@ -1963,7 +2117,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_14"]
+              "value" : ["scalars", "tmp_15"]
             },
             {
               "type" : "expression",
@@ -1995,7 +2149,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 206,
+            "line" : 225,
             "column" : 34,
             "source_fragment" : "d + 1"
           }
@@ -2013,12 +2167,12 @@
             },
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_14"]
+              "value" : ["scalars", "tmp_15"]
             }
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 206,
+            "line" : 225,
             "column" : 16,
             "source_fragment" : "drops.write(port, d + 1)"
           }
@@ -2026,8 +2180,8 @@
       ]
     },
     {
-      "name" : "codel198",
-      "id" : 20,
+      "name" : "codel216",
+      "id" : 21,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -2035,7 +2189,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_15"]
+              "value" : ["scalars", "tmp_16"]
             },
             {
               "type" : "expression",
@@ -2057,7 +2211,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 198,
+            "line" : 216,
             "column" : 27,
             "source_fragment" : "port"
           }
@@ -2071,7 +2225,7 @@
             },
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_15"]
+              "value" : ["scalars", "tmp_16"]
             },
             {
               "type" : "field",
@@ -2080,7 +2234,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 198,
+            "line" : 216,
             "column" : 12,
             "source_fragment" : "dropping.write(port, inDropping)"
           }
@@ -2090,7 +2244,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_16"]
+              "value" : ["scalars", "tmp_17"]
             },
             {
               "type" : "expression",
@@ -2112,7 +2266,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 199,
+            "line" : 217,
             "column" : 28,
             "source_fragment" : "port"
           }
@@ -2126,7 +2280,7 @@
             },
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_16"]
+              "value" : ["scalars", "tmp_17"]
             },
             {
               "type" : "field",
@@ -2135,7 +2289,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 199,
+            "line" : 217,
             "column" : 12,
             "source_fragment" : "drop_next.write(port, next)"
           }
@@ -2145,7 +2299,7 @@
           "parameters" : [
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_17"]
+              "value" : ["scalars", "tmp_18"]
             },
             {
               "type" : "expression",
@@ -2167,7 +2321,62 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 200,
+            "line" : 218,
+            "column" : 32,
+            "source_fragment" : "port"
+          }
+        },
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "MyEgress.schedule_next"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_18"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "scheduleNext_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 218,
+            "column" : 12,
+            "source_fragment" : "schedule_next.write(port, scheduleNext)"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_19"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["standard_metadata", "egress_port"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 219,
             "column" : 29,
             "source_fragment" : "port"
           }
@@ -2181,7 +2390,7 @@
             },
             {
               "type" : "field",
-              "value" : ["scalars", "tmp_17"]
+              "value" : ["scalars", "tmp_19"]
             },
             {
               "type" : "field",
@@ -2190,7 +2399,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 200,
+            "line" : 219,
             "column" : 12,
             "source_fragment" : "drop_count.write(port, count)"
           }
@@ -2198,8 +2407,8 @@
       ]
     },
     {
-      "name" : "codel144",
-      "id" : 21,
+      "name" : "codel150",
+      "id" : 22,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -2220,7 +2429,7 @@
           ],
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 144,
+            "line" : 150,
             "column" : 8,
             "source_fragment" : "codel_on.read(on, 0)"
           }
@@ -2234,7 +2443,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 78,
+        "line" : 83,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
@@ -2245,7 +2454,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 86,
+            "line" : 91,
             "column" : 10,
             "source_fragment" : "ipv4_route"
           },
@@ -2282,7 +2491,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 97,
+            "line" : 102,
             "column" : 12,
             "source_fragment" : "drop()"
           },
@@ -2314,7 +2523,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 94,
+            "line" : 99,
             "column" : 12,
             "source_fragment" : "hdr.ipv4.isValid()"
           },
@@ -2339,18 +2548,18 @@
       "id" : 1,
       "source_info" : {
         "filename" : "codel.p4",
-        "line" : 102,
+        "line" : 107,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "tbl_codel128",
+      "init_table" : "tbl_codel134",
       "tables" : [
         {
-          "name" : "tbl_codel128",
+          "name" : "tbl_codel134",
           "id" : 2,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 128,
+            "line" : 134,
             "column" : 16,
             "source_fragment" : "port = (bit<32>) std.egress_port; ..."
           },
@@ -2362,10 +2571,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [5],
-          "actions" : ["codel128"],
+          "actions" : ["codel134"],
           "base_default_next" : "node_8",
           "next_tables" : {
-            "codel128" : "node_8"
+            "codel134" : "node_8"
           },
           "default_entry" : {
             "action_id" : 5,
@@ -2375,11 +2584,11 @@
           }
         },
         {
-          "name" : "tbl_codel140",
+          "name" : "tbl_codel146",
           "id" : 3,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 140,
+            "line" : 146,
             "column" : 12,
             "source_fragment" : "max_queue_time.write(port, sojourn)"
           },
@@ -2391,10 +2600,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [4],
-          "actions" : ["codel140"],
-          "base_default_next" : "tbl_codel144",
+          "actions" : ["codel146"],
+          "base_default_next" : "tbl_codel150",
           "next_tables" : {
-            "codel140" : "tbl_codel144"
+            "codel146" : "tbl_codel150"
           },
           "default_entry" : {
             "action_id" : 4,
@@ -2404,11 +2613,11 @@
           }
         },
         {
-          "name" : "tbl_codel144",
+          "name" : "tbl_codel150",
           "id" : 4,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 144,
+            "line" : 150,
             "column" : 8,
             "source_fragment" : "codel_on.read(on, 0)"
           },
@@ -2419,25 +2628,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [21],
-          "actions" : ["codel144"],
+          "action_ids" : [22],
+          "actions" : ["codel150"],
           "base_default_next" : "node_11",
           "next_tables" : {
-            "codel144" : "node_11"
+            "codel150" : "node_11"
           },
           "default_entry" : {
-            "action_id" : 21,
+            "action_id" : 22,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_codel149",
+          "name" : "tbl_codel156",
           "id" : 5,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 149,
+            "line" : 156,
             "column" : 17,
             "source_fragment" : "okToDrop = false; ..."
           },
@@ -2449,10 +2658,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [9],
-          "actions" : ["codel149"],
+          "actions" : ["codel156"],
           "base_default_next" : "node_13",
           "next_tables" : {
-            "codel149" : "node_13"
+            "codel156" : "node_13"
           },
           "default_entry" : {
             "action_id" : 9,
@@ -2462,11 +2671,11 @@
           }
         },
         {
-          "name" : "tbl_codel153",
+          "name" : "tbl_codel160",
           "id" : 6,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 153,
+            "line" : 160,
             "column" : 27,
             "source_fragment" : "="
           },
@@ -2478,10 +2687,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [6],
-          "actions" : ["codel153"],
-          "base_default_next" : "tbl_codel159",
+          "actions" : ["codel160"],
+          "base_default_next" : "tbl_codel166",
           "next_tables" : {
-            "codel153" : "tbl_codel159"
+            "codel160" : "tbl_codel166"
           },
           "default_entry" : {
             "action_id" : 6,
@@ -2491,11 +2700,11 @@
           }
         },
         {
-          "name" : "tbl_codel155",
+          "name" : "tbl_codel162",
           "id" : 7,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 155,
+            "line" : 162,
             "column" : 27,
             "source_fragment" : "="
           },
@@ -2507,10 +2716,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [7],
-          "actions" : ["codel155"],
-          "base_default_next" : "tbl_codel159",
+          "actions" : ["codel162"],
+          "base_default_next" : "tbl_codel166",
           "next_tables" : {
-            "codel155" : "tbl_codel159"
+            "codel162" : "tbl_codel166"
           },
           "default_entry" : {
             "action_id" : 7,
@@ -2520,11 +2729,11 @@
           }
         },
         {
-          "name" : "tbl_codel157",
+          "name" : "tbl_codel164",
           "id" : 8,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 157,
+            "line" : 164,
             "column" : 25,
             "source_fragment" : "="
           },
@@ -2536,10 +2745,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [8],
-          "actions" : ["codel157"],
-          "base_default_next" : "tbl_codel159",
+          "actions" : ["codel164"],
+          "base_default_next" : "tbl_codel166",
           "next_tables" : {
-            "codel157" : "tbl_codel159"
+            "codel164" : "tbl_codel166"
           },
           "default_entry" : {
             "action_id" : 8,
@@ -2549,11 +2758,11 @@
           }
         },
         {
-          "name" : "tbl_codel159",
+          "name" : "tbl_codel166",
           "id" : 9,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 159,
+            "line" : 166,
             "column" : 12,
             "source_fragment" : "first_above_time.write(port, firstAbove); ..."
           },
@@ -2565,10 +2774,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [16],
-          "actions" : ["codel159"],
+          "actions" : ["codel166"],
           "base_default_next" : "node_20",
           "next_tables" : {
-            "codel159" : "node_20"
+            "codel166" : "node_20"
           },
           "default_entry" : {
             "action_id" : 16,
@@ -2578,41 +2787,12 @@
           }
         },
         {
-          "name" : "tbl_codel173",
+          "name" : "tbl_codel185",
           "id" : 10,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 173,
-            "column" : 25,
-            "source_fragment" : "= true; ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [10],
-          "actions" : ["codel173"],
-          "base_default_next" : "node_31",
-          "next_tables" : {
-            "codel173" : "node_31"
-          },
-          "default_entry" : {
-            "action_id" : 10,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_codel171",
-          "id" : 11,
-          "source_info" : {
-            "filename" : "codel.p4",
-            "line" : 171,
-            "column" : 31,
+            "line" : 185,
+            "column" : 27,
             "source_fragment" : "="
           },
           "key" : [],
@@ -2622,11 +2802,40 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [11],
-          "actions" : ["codel171"],
+          "action_ids" : [10],
+          "actions" : ["codel185"],
           "base_default_next" : "node_31",
           "next_tables" : {
-            "codel171" : "node_31"
+            "codel185" : "node_31"
+          },
+          "default_entry" : {
+            "action_id" : 10,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_codel182",
+          "id" : 11,
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 182,
+            "column" : 31,
+            "source_fragment" : "= 0; // a short wait again: the period ends ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [11],
+          "actions" : ["codel182"],
+          "base_default_next" : "node_31",
+          "next_tables" : {
+            "codel182" : "node_31"
           },
           "default_entry" : {
             "action_id" : 11,
@@ -2636,11 +2845,11 @@
           }
         },
         {
-          "name" : "tbl_codel178",
+          "name" : "tbl_codel190",
           "id" : 12,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 178,
+            "line" : 190,
             "column" : 21,
             "source_fragment" : "= true; ..."
           },
@@ -2652,10 +2861,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [14],
-          "actions" : ["codel178"],
+          "actions" : ["codel190"],
           "base_default_next" : "node_27",
           "next_tables" : {
-            "codel178" : "node_27"
+            "codel190" : "node_27"
           },
           "default_entry" : {
             "action_id" : 14,
@@ -2665,11 +2874,11 @@
           }
         },
         {
-          "name" : "tbl_codel185",
+          "name" : "tbl_codel196",
           "id" : 13,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 185,
+            "line" : 196,
             "column" : 26,
             "source_fragment" : "="
           },
@@ -2681,10 +2890,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [12],
-          "actions" : ["codel185"],
-          "base_default_next" : "tbl_codel189",
+          "actions" : ["codel196"],
+          "base_default_next" : "tbl_codel200",
           "next_tables" : {
-            "codel185" : "tbl_codel189"
+            "codel196" : "tbl_codel200"
           },
           "default_entry" : {
             "action_id" : 12,
@@ -2694,11 +2903,11 @@
           }
         },
         {
-          "name" : "tbl_codel187",
+          "name" : "tbl_codel198",
           "id" : 14,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 187,
+            "line" : 198,
             "column" : 26,
             "source_fragment" : "="
           },
@@ -2710,10 +2919,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [13],
-          "actions" : ["codel187"],
-          "base_default_next" : "tbl_codel189",
+          "actions" : ["codel198"],
+          "base_default_next" : "tbl_codel200",
           "next_tables" : {
-            "codel187" : "tbl_codel189"
+            "codel198" : "tbl_codel200"
           },
           "default_entry" : {
             "action_id" : 13,
@@ -2723,11 +2932,11 @@
           }
         },
         {
-          "name" : "tbl_codel189",
+          "name" : "tbl_codel200",
           "id" : 15,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 189,
+            "line" : 200,
             "column" : 16,
             "source_fragment" : "last_count.write(port, count); ..."
           },
@@ -2739,10 +2948,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [15],
-          "actions" : ["codel189"],
+          "actions" : ["codel200"],
           "base_default_next" : "node_31",
           "next_tables" : {
-            "codel189" : "node_31"
+            "codel200" : "node_31"
           },
           "default_entry" : {
             "action_id" : 15,
@@ -2752,11 +2961,11 @@
           }
         },
         {
-          "name" : "tbl_codel194",
+          "name" : "tbl_codel205",
           "id" : 16,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 194,
+            "line" : 205,
             "column" : 27,
             "source_fragment" : "="
           },
@@ -2768,10 +2977,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [17],
-          "actions" : ["codel194"],
+          "actions" : ["codel205"],
           "base_default_next" : "MyEgress.control_law",
           "next_tables" : {
-            "codel194" : "MyEgress.control_law"
+            "codel205" : "MyEgress.control_law"
           },
           "default_entry" : {
             "action_id" : 17,
@@ -2785,7 +2994,7 @@
           "id" : 17,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 120,
+            "line" : 126,
             "column" : 10,
             "source_fragment" : "control_law"
           },
@@ -2805,9 +3014,9 @@
           "direct_meters" : null,
           "action_ids" : [3],
           "actions" : ["MyEgress.set_gap"],
-          "base_default_next" : "tbl_codel196",
+          "base_default_next" : "tbl_codel207",
           "next_tables" : {
-            "MyEgress.set_gap" : "tbl_codel196"
+            "MyEgress.set_gap" : "tbl_codel207"
           },
           "default_entry" : {
             "action_id" : 3,
@@ -2817,13 +3026,13 @@
           }
         },
         {
-          "name" : "tbl_codel196",
+          "name" : "tbl_codel207",
           "id" : 18,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 196,
+            "line" : 207,
             "column" : 21,
-            "source_fragment" : "="
+            "source_fragment" : "= base + gap; ..."
           },
           "key" : [],
           "match_type" : "exact",
@@ -2833,10 +3042,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [18],
-          "actions" : ["codel196"],
-          "base_default_next" : "tbl_codel198",
+          "actions" : ["codel207"],
+          "base_default_next" : "node_35",
           "next_tables" : {
-            "codel196" : "tbl_codel198"
+            "codel207" : "node_35"
           },
           "default_entry" : {
             "action_id" : 18,
@@ -2846,11 +3055,40 @@
           }
         },
         {
-          "name" : "tbl_codel198",
+          "name" : "tbl_codel212",
           "id" : 19,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 198,
+            "line" : 212,
+            "column" : 21,
+            "source_fragment" : "= true; ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [19],
+          "actions" : ["codel212"],
+          "base_default_next" : "tbl_codel216",
+          "next_tables" : {
+            "codel212" : "tbl_codel216"
+          },
+          "default_entry" : {
+            "action_id" : 19,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_codel216",
+          "id" : 20,
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 216,
             "column" : 12,
             "source_fragment" : "dropping.write(port, inDropping); ..."
           },
@@ -2861,25 +3099,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [20],
-          "actions" : ["codel198"],
-          "base_default_next" : "node_36",
+          "action_ids" : [21],
+          "actions" : ["codel216"],
+          "base_default_next" : "node_38",
           "next_tables" : {
-            "codel198" : "node_36"
+            "codel216" : "node_38"
           },
           "default_entry" : {
-            "action_id" : 20,
+            "action_id" : 21,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_codel203",
-          "id" : 20,
+          "name" : "tbl_codel222",
+          "id" : 21,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 203,
+            "line" : 222,
             "column" : 16,
             "source_fragment" : "mark_to_drop(std); ..."
           },
@@ -2890,14 +3128,14 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [19],
-          "actions" : ["codel203"],
+          "action_ids" : [20],
+          "actions" : ["codel222"],
           "base_default_next" : null,
           "next_tables" : {
-            "codel203" : null
+            "codel222" : null
           },
           "default_entry" : {
-            "action_id" : 19,
+            "action_id" : 20,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -2911,7 +3149,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 139,
+            "line" : 145,
             "column" : 12,
             "source_fragment" : "sojourn > longest"
           },
@@ -2929,15 +3167,15 @@
               }
             }
           },
-          "true_next" : "tbl_codel140",
-          "false_next" : "tbl_codel144"
+          "true_next" : "tbl_codel146",
+          "false_next" : "tbl_codel150"
         },
         {
           "name" : "node_11",
           "id" : 2,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 145,
+            "line" : 151,
             "column" : 12,
             "source_fragment" : "on == 1"
           },
@@ -2956,16 +3194,16 @@
             }
           },
           "false_next" : null,
-          "true_next" : "tbl_codel149"
+          "true_next" : "tbl_codel156"
         },
         {
           "name" : "node_13",
           "id" : 3,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 152,
+            "line" : 159,
             "column" : 16,
-            "source_fragment" : "sojourn < TARGET || std.deq_qdepth == 0"
+            "source_fragment" : "sojourn < TARGET || std.deq_qdepth <= 1"
           },
           "expression" : {
             "type" : "expression",
@@ -2988,20 +3226,20 @@
               "right" : {
                 "type" : "expression",
                 "value" : {
-                  "op" : "==",
+                  "op" : "<=",
                   "left" : {
                     "type" : "field",
                     "value" : ["standard_metadata", "deq_qdepth"]
                   },
                   "right" : {
                     "type" : "hexstr",
-                    "value" : "0x000000"
+                    "value" : "0x000001"
                   }
                 }
               }
             }
           },
-          "true_next" : "tbl_codel153",
+          "true_next" : "tbl_codel160",
           "false_next" : "node_15"
         },
         {
@@ -3009,7 +3247,7 @@
           "id" : 4,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 154,
+            "line" : 161,
             "column" : 23,
             "source_fragment" : "firstAbove == 0"
           },
@@ -3027,7 +3265,7 @@
               }
             }
           },
-          "true_next" : "tbl_codel155",
+          "true_next" : "tbl_codel162",
           "false_next" : "node_17"
         },
         {
@@ -3035,7 +3273,7 @@
           "id" : 5,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 156,
+            "line" : 163,
             "column" : 23,
             "source_fragment" : "now >= firstAbove"
           },
@@ -3053,15 +3291,15 @@
               }
             }
           },
-          "true_next" : "tbl_codel157",
-          "false_next" : "tbl_codel159"
+          "true_next" : "tbl_codel164",
+          "false_next" : "tbl_codel166"
         },
         {
           "name" : "node_20",
           "id" : 6,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 169,
+            "line" : 180,
             "column" : 16,
             "source_fragment" : "inDropping == 1"
           },
@@ -3087,7 +3325,7 @@
           "id" : 7,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 170,
+            "line" : 181,
             "column" : 21,
             "source_fragment" : "okToDrop"
           },
@@ -3103,32 +3341,32 @@
             }
           },
           "true_next" : "node_22",
-          "false_next" : "tbl_codel171"
+          "false_next" : "tbl_codel182"
         },
         {
           "name" : "node_22",
           "id" : 8,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 172,
+            "line" : 184,
             "column" : 27,
-            "source_fragment" : "now >= next"
+            "source_fragment" : "scheduleNext == 1"
           },
           "expression" : {
             "type" : "expression",
             "value" : {
-              "op" : ">=",
+              "op" : "==",
               "left" : {
                 "type" : "field",
-                "value" : ["standard_metadata", "egress_global_timestamp"]
+                "value" : ["scalars", "scheduleNext_0"]
               },
               "right" : {
-                "type" : "field",
-                "value" : ["scalars", "next_0"]
+                "type" : "hexstr",
+                "value" : "0x01"
               }
             }
           },
-          "true_next" : "tbl_codel173",
+          "true_next" : "tbl_codel185",
           "false_next" : "node_31"
         },
         {
@@ -3136,7 +3374,7 @@
           "id" : 9,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 177,
+            "line" : 187,
             "column" : 23,
             "source_fragment" : "okToDrop"
           },
@@ -3151,7 +3389,7 @@
               }
             }
           },
-          "true_next" : "tbl_codel178",
+          "true_next" : "tbl_codel190",
           "false_next" : "node_31"
         },
         {
@@ -3159,7 +3397,7 @@
           "id" : 10,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 184,
+            "line" : 195,
             "column" : 20,
             "source_fragment" : "delta > 1 && now < next + 16 * INTERVAL"
           },
@@ -3237,17 +3475,17 @@
               }
             }
           },
-          "true_next" : "tbl_codel185",
-          "false_next" : "tbl_codel187"
+          "true_next" : "tbl_codel196",
+          "false_next" : "tbl_codel198"
         },
         {
           "name" : "node_31",
           "id" : 11,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 193,
+            "line" : 204,
             "column" : 16,
-            "source_fragment" : "schedule"
+            "source_fragment" : "lookUp"
           },
           "expression" : {
             "type" : "expression",
@@ -3256,19 +3494,89 @@
               "left" : null,
               "right" : {
                 "type" : "field",
-                "value" : ["scalars", "schedule_0"]
+                "value" : ["scalars", "lookUp_0"]
               }
             }
           },
-          "true_next" : "tbl_codel194",
-          "false_next" : "tbl_codel198"
+          "true_next" : "tbl_codel205",
+          "false_next" : "node_35"
         },
         {
-          "name" : "node_36",
+          "name" : "node_35",
           "id" : 12,
           "source_info" : {
             "filename" : "codel.p4",
-            "line" : 202,
+            "line" : 210,
+            "column" : 16,
+            "source_fragment" : "inDropping == 1 && !drop && now >= next"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "and",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "and",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "==",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "inDropping_0"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x01"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "not",
+                      "left" : null,
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "d2b",
+                          "left" : null,
+                          "right" : {
+                            "type" : "field",
+                            "value" : ["scalars", "drop_2"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "right" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : ">=",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["standard_metadata", "egress_global_timestamp"]
+                  },
+                  "right" : {
+                    "type" : "field",
+                    "value" : ["scalars", "next_0"]
+                  }
+                }
+              }
+            }
+          },
+          "true_next" : "tbl_codel212",
+          "false_next" : "tbl_codel216"
+        },
+        {
+          "name" : "node_38",
+          "id" : 13,
+          "source_info" : {
+            "filename" : "codel.p4",
+            "line" : 221,
             "column" : 16,
             "source_fragment" : "drop"
           },
@@ -3284,7 +3592,7 @@
             }
           },
           "false_next" : null,
-          "true_next" : "tbl_codel203"
+          "true_next" : "tbl_codel222"
         }
       ]
     }

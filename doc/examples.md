@@ -49,7 +49,7 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-queue-test` | Three UDP flows with different priorities through one switch | v1model | P4 point-to-point | `qos` |
 | `p4-priority-queues` | Strict-priority queues: the P4 program maps a UDP port to priority 7, so a small flow passes a congested port without queueing delay; the egress counts time in the queue and queue depth per queue in registers. `--priority=0` puts both flows in one queue | v1model | switched Ethernet | `queueing` |
 | `p4-latency` | What makes up the one-way delay through a switch: serialisation, propagation, `PipelineDelay` and queueing, which the P4 program measures itself (`deq_timedelta`) | v1model | switched Ethernet | `queueing` |
-| `p4-codel` | CoDel in the egress, as a programmable switch runs it [12]: two TCP flows through a 100 Mbps port with a queue of 1000 packets; CoDel keeps the time in the queue near its 5 ms target instead of about 95 ms, at the same goodput. `--aqm=none` turns it off | v1model | switched Ethernet | `codel` |
+| `p4-codel` | CoDel in the egress, as a programmable switch runs it [12]: two TCP flows through a 100 Mbps port with a queue of 1000 packets; CoDel keeps the time in the queue below its 5 ms target instead of about 99 ms, at the same goodput. `--aqm=none` turns it off; `--model=ns3` runs an ns-3 router with `CoDelQueueDisc` instead, as a baseline | v1model | switched Ethernet | `codel` |
 | `p4-red` | RED with ECN in the egress: a moving average of the queue depth decides which packets to mark (ECN-capable TCP) or, with `--ecn=0`, to drop; the queue stays short and the link busy | v1model | switched Ethernet | `red` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
@@ -67,20 +67,31 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 `p4-codel` and `p4-red` do active queue management where a switch such as Tofino does
 it: in the egress pipeline, which runs when a packet leaves its queue and sees its time
 in the queue (`deq_timedelta`) and the depth it found (`enq_qdepth`). CoDel [11] drops
-there, as it drops at dequeue. Its control law, interval / √count, comes from a table (`control_law.py` writes its entries), as a
-switch cannot take a square root. The same network as `p4-codel` with an ns-3 router and
-ns-3's `CoDelQueueDisc` instead of the switch gives nearly the same result (ns-3.39,
-10 s):
+there, as it drops at dequeue, with the state machine of RFC 8289. Its control law,
+interval / √count, comes from a table (`control_law.py` writes its entries), as a
+switch cannot take a square root. Both programs use the metadata of the output queues,
+the default path of the switch; with `EnableVoqFabric`, `enq_qdepth` and `deq_qdepth`
+describe other queues. The network and the measurements are in
+`examples/aqm-example.h`: the goodput and the time in the queue cover the flows in
+steady state, from 1 s until they stop sending; the drops cover the whole run, as an
+AQM acts mostly when the flows start.
+
+`p4-codel --model=ns3` runs the same network with an ns-3 router and ns-3's
+`CoDelQueueDisc` (or a FIFO) instead of the switch, and gives nearly the same result
+(ns-3.39, 10 s):
 
 | Queue of the 100 Mbps port | Goodput | Time in the queue: mean | max | Dropped by CoDel |
 |---|--:|--:|--:|--:|
-| P4 switch, CoDel in the egress | 95.4 Mbps | 3.9 ms | 46 ms | 14 |
-| ns-3 router, `CoDelQueueDisc` | 95.7 Mbps | 3.7 ms | 56 ms | 19 |
-| P4 switch, no AQM | 95.6 Mbps | 94.9 ms | 121 ms | – |
-| ns-3 router, FIFO of 1000 packets | 96.4 Mbps | 93.6 ms | 120 ms | – |
+| P4 switch, CoDel in the egress | 95.4 Mbps | 2.8 ms | 14 ms | 14 |
+| ns-3 router, `CoDelQueueDisc` (`--model=ns3`) | 95.7 Mbps | 2.0 ms | 31 ms | 19 |
+| P4 switch, no AQM (`--aqm=none`) | 95.6 Mbps | 98.9 ms | 121 ms | – |
+| ns-3 router, FIFO of 1000 packets | 96.4 Mbps | 97.9 ms | 120 ms | – |
 
 (The ns-3 links carry 2 bytes of PPP header instead of 14 of Ethernet, hence slightly
-more goodput.)
+more goodput. ns-3.49 gives 3.8 ms for the switch and 4.2 ms for the router.) The
+goodput of `p4-red` depends on its random marks (`--RngRun`): its thresholds lie below
+the bandwidth-delay product of the flows, so the link idles when both slow down at
+once: 74 to 96 Mbps over eight seeds with ns-3.39.
 
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).

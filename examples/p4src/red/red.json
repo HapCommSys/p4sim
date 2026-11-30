@@ -203,7 +203,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 176,
+        "line" : 181,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -219,7 +219,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 106,
+        "line" : 110,
         "column" : 29,
         "source_fragment" : "avg_qdepth"
       },
@@ -231,7 +231,7 @@
       "id" : 1,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 107,
+        "line" : 111,
         "column" : 29,
         "source_fragment" : "packets"
       },
@@ -243,7 +243,7 @@
       "id" : 2,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 108,
+        "line" : 112,
         "column" : 29,
         "source_fragment" : "queue_time"
       },
@@ -255,7 +255,7 @@
       "id" : 3,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 109,
+        "line" : 113,
         "column" : 29,
         "source_fragment" : "max_queue_time"
       },
@@ -267,7 +267,7 @@
       "id" : 4,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 110,
+        "line" : 114,
         "column" : 29,
         "source_fragment" : "marks"
       },
@@ -279,7 +279,7 @@
       "id" : 5,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 111,
+        "line" : 115,
         "column" : 29,
         "source_fragment" : "drops"
       },
@@ -293,7 +293,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 165,
+        "line" : 170,
         "column" : 8,
         "source_fragment" : "update_checksum( ..."
       },
@@ -367,7 +367,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 83,
+            "line" : 87,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -389,7 +389,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 83,
+            "line" : 87,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -420,7 +420,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 86,
+            "line" : 90,
             "column" : 8,
             "source_fragment" : "std.egress_spec = port"
           }
@@ -428,7 +428,7 @@
       ]
     },
     {
-      "name" : "red125",
+      "name" : "red129",
       "id" : 3,
       "runtime_data" : [],
       "primitives" : [
@@ -459,7 +459,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 125,
+            "line" : 129,
             "column" : 33,
             "source_fragment" : "port"
           }
@@ -482,7 +482,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 125,
+            "line" : 129,
             "column" : 12,
             "source_fragment" : "max_queue_time.write(port, std.deq_timedelta)"
           }
@@ -490,7 +490,7 @@
       ]
     },
     {
-      "name" : "red114",
+      "name" : "red118",
       "id" : 4,
       "runtime_data" : [],
       "primitives" : [
@@ -521,7 +521,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 114,
+            "line" : 118,
             "column" : 16,
             "source_fragment" : "port = (bit<32>) std.egress_port"
           }
@@ -553,7 +553,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 117,
+            "line" : 121,
             "column" : 24,
             "source_fragment" : "port"
           }
@@ -576,7 +576,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 117,
+            "line" : 121,
             "column" : 8,
             "source_fragment" : "packets.read(n, port)"
           }
@@ -608,7 +608,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 118,
+            "line" : 122,
             "column" : 22,
             "source_fragment" : "port"
           }
@@ -650,7 +650,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 118,
+            "line" : 122,
             "column" : 28,
             "source_fragment" : "n + 1"
           }
@@ -673,7 +673,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 118,
+            "line" : 122,
             "column" : 8,
             "source_fragment" : "packets.write(port, n + 1)"
           }
@@ -705,7 +705,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 120,
+            "line" : 124,
             "column" : 31,
             "source_fragment" : "port"
           }
@@ -728,7 +728,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 120,
+            "line" : 124,
             "column" : 8,
             "source_fragment" : "queue_time.read(total, port)"
           }
@@ -760,7 +760,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 121,
+            "line" : 125,
             "column" : 25,
             "source_fragment" : "port"
           }
@@ -812,7 +812,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 121,
+            "line" : 125,
             "column" : 31,
             "source_fragment" : "total + (bit<64>) std.deq_timedelta"
           }
@@ -835,7 +835,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 121,
+            "line" : 125,
             "column" : 8,
             "source_fragment" : "queue_time.write(port, total + (bit<64>) std.deq_timedelta)"
           }
@@ -867,7 +867,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 123,
+            "line" : 127,
             "column" : 37,
             "source_fragment" : "port"
           }
@@ -890,7 +890,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 123,
+            "line" : 127,
             "column" : 8,
             "source_fragment" : "max_queue_time.read(longest, port)"
           }
@@ -898,7 +898,7 @@
       ]
     },
     {
-      "name" : "red137",
+      "name" : "red141",
       "id" : 5,
       "runtime_data" : [],
       "primitives" : [
@@ -926,7 +926,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 137,
+            "line" : 141,
             "column" : 12,
             "source_fragment" : "congested = true"
           }
@@ -934,7 +934,7 @@
       ]
     },
     {
-      "name" : "red140",
+      "name" : "red144",
       "id" : 6,
       "runtime_data" : [],
       "primitives" : [
@@ -956,7 +956,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 140,
+            "line" : 144,
             "column" : 12,
             "source_fragment" : "random(r, 0, P_SCALE * MAX_TH - 1)"
           }
@@ -1055,7 +1055,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 141,
+            "line" : 145,
             "column" : 12,
             "source_fragment" : "congested = r < MAX_TH + (P_SCALE - 1) * (avg - MAX_TH)"
           }
@@ -1063,7 +1063,7 @@
       ]
     },
     {
-      "name" : "red144",
+      "name" : "red148",
       "id" : 7,
       "runtime_data" : [],
       "primitives" : [
@@ -1085,7 +1085,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 144,
+            "line" : 148,
             "column" : 12,
             "source_fragment" : "random(r, 0, P_SCALE * (MAX_TH - MIN_TH) - 1)"
           }
@@ -1144,7 +1144,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 145,
+            "line" : 149,
             "column" : 12,
             "source_fragment" : "congested = r < avg - MIN_TH"
           }
@@ -1152,7 +1152,7 @@
       ]
     },
     {
-      "name" : "red129",
+      "name" : "red133",
       "id" : 8,
       "runtime_data" : [],
       "primitives" : [
@@ -1183,7 +1183,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 129,
+            "line" : 133,
             "column" : 29,
             "source_fragment" : "port"
           }
@@ -1206,7 +1206,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 129,
+            "line" : 133,
             "column" : 8,
             "source_fragment" : "avg_qdepth.read(avg, port)"
           }
@@ -1338,7 +1338,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 130,
+            "line" : 134,
             "column" : 8,
             "source_fragment" : "avg = avg - (avg >> 4) + ((((bit<32>) std.enq_qdepth) << 8) >> 4)"
           }
@@ -1370,7 +1370,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 131,
+            "line" : 135,
             "column" : 25,
             "source_fragment" : "port"
           }
@@ -1393,7 +1393,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 131,
+            "line" : 135,
             "column" : 8,
             "source_fragment" : "avg_qdepth.write(port, avg)"
           }
@@ -1422,7 +1422,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 134,
+            "line" : 138,
             "column" : 13,
             "source_fragment" : "congested = false"
           }
@@ -1430,7 +1430,7 @@
       ]
     },
     {
-      "name" : "red149",
+      "name" : "red153",
       "id" : 9,
       "runtime_data" : [],
       "primitives" : [
@@ -1448,7 +1448,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 149,
+            "line" : 153,
             "column" : 16,
             "source_fragment" : "hdr.ipv4.ecn = 3"
           }
@@ -1480,7 +1480,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 151,
+            "line" : 155,
             "column" : 30,
             "source_fragment" : "port"
           }
@@ -1503,7 +1503,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 151,
+            "line" : 155,
             "column" : 16,
             "source_fragment" : "marks.read(m, port)"
           }
@@ -1535,7 +1535,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 152,
+            "line" : 156,
             "column" : 28,
             "source_fragment" : "port"
           }
@@ -1577,7 +1577,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 152,
+            "line" : 156,
             "column" : 34,
             "source_fragment" : "m + 1"
           }
@@ -1600,7 +1600,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 152,
+            "line" : 156,
             "column" : 16,
             "source_fragment" : "marks.write(port, m + 1)"
           }
@@ -1608,7 +1608,7 @@
       ]
     },
     {
-      "name" : "red154",
+      "name" : "red158",
       "id" : 10,
       "runtime_data" : [],
       "primitives" : [
@@ -1622,7 +1622,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 154,
+            "line" : 158,
             "column" : 16,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -1645,7 +1645,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 156,
+            "line" : 160,
             "column" : 16,
             "source_fragment" : "drops.read(d, port)"
           }
@@ -1687,7 +1687,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 157,
+            "line" : 161,
             "column" : 34,
             "source_fragment" : "d + 1"
           }
@@ -1710,7 +1710,7 @@
           ],
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 157,
+            "line" : 161,
             "column" : 16,
             "source_fragment" : "drops.write(port, d + 1)"
           }
@@ -1724,7 +1724,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 80,
+        "line" : 84,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
@@ -1735,7 +1735,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 88,
+            "line" : 92,
             "column" : 10,
             "source_fragment" : "ipv4_route"
           },
@@ -1772,7 +1772,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 99,
+            "line" : 103,
             "column" : 12,
             "source_fragment" : "drop()"
           },
@@ -1804,7 +1804,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 96,
+            "line" : 100,
             "column" : 12,
             "source_fragment" : "hdr.ipv4.isValid()"
           },
@@ -1829,18 +1829,18 @@
       "id" : 1,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 104,
+        "line" : 108,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "tbl_red114",
+      "init_table" : "tbl_red118",
       "tables" : [
         {
-          "name" : "tbl_red114",
+          "name" : "tbl_red118",
           "id" : 2,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 114,
+            "line" : 118,
             "column" : 16,
             "source_fragment" : "port = (bit<32>) std.egress_port; ..."
           },
@@ -1852,10 +1852,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [4],
-          "actions" : ["red114"],
+          "actions" : ["red118"],
           "base_default_next" : "node_8",
           "next_tables" : {
-            "red114" : "node_8"
+            "red118" : "node_8"
           },
           "default_entry" : {
             "action_id" : 4,
@@ -1865,11 +1865,11 @@
           }
         },
         {
-          "name" : "tbl_red125",
+          "name" : "tbl_red129",
           "id" : 3,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 125,
+            "line" : 129,
             "column" : 12,
             "source_fragment" : "max_queue_time.write(port, std.deq_timedelta)"
           },
@@ -1881,10 +1881,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [3],
-          "actions" : ["red125"],
-          "base_default_next" : "tbl_red129",
+          "actions" : ["red129"],
+          "base_default_next" : "tbl_red133",
           "next_tables" : {
-            "red125" : "tbl_red129"
+            "red129" : "tbl_red133"
           },
           "default_entry" : {
             "action_id" : 3,
@@ -1894,11 +1894,11 @@
           }
         },
         {
-          "name" : "tbl_red129",
+          "name" : "tbl_red133",
           "id" : 4,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 129,
+            "line" : 133,
             "column" : 8,
             "source_fragment" : "avg_qdepth.read(avg, port); ..."
           },
@@ -1910,10 +1910,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [8],
-          "actions" : ["red129"],
+          "actions" : ["red133"],
           "base_default_next" : "node_11",
           "next_tables" : {
-            "red129" : "node_11"
+            "red133" : "node_11"
           },
           "default_entry" : {
             "action_id" : 8,
@@ -1923,11 +1923,11 @@
           }
         },
         {
-          "name" : "tbl_red137",
+          "name" : "tbl_red141",
           "id" : 5,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 137,
+            "line" : 141,
             "column" : 22,
             "source_fragment" : "="
           },
@@ -1939,10 +1939,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [5],
-          "actions" : ["red137"],
+          "actions" : ["red141"],
           "base_default_next" : "node_17",
           "next_tables" : {
-            "red137" : "node_17"
+            "red141" : "node_17"
           },
           "default_entry" : {
             "action_id" : 5,
@@ -1952,11 +1952,11 @@
           }
         },
         {
-          "name" : "tbl_red140",
+          "name" : "tbl_red144",
           "id" : 6,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 140,
+            "line" : 144,
             "column" : 12,
             "source_fragment" : "random(r, 0, P_SCALE * MAX_TH - 1); ..."
           },
@@ -1968,10 +1968,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [6],
-          "actions" : ["red140"],
+          "actions" : ["red144"],
           "base_default_next" : "node_17",
           "next_tables" : {
-            "red140" : "node_17"
+            "red144" : "node_17"
           },
           "default_entry" : {
             "action_id" : 6,
@@ -1981,11 +1981,11 @@
           }
         },
         {
-          "name" : "tbl_red144",
+          "name" : "tbl_red148",
           "id" : 7,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 144,
+            "line" : 148,
             "column" : 12,
             "source_fragment" : "random(r, 0, P_SCALE * (MAX_TH - MIN_TH) - 1); ..."
           },
@@ -1997,10 +1997,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [7],
-          "actions" : ["red144"],
+          "actions" : ["red148"],
           "base_default_next" : "node_17",
           "next_tables" : {
-            "red144" : "node_17"
+            "red148" : "node_17"
           },
           "default_entry" : {
             "action_id" : 7,
@@ -2010,11 +2010,11 @@
           }
         },
         {
-          "name" : "tbl_red149",
+          "name" : "tbl_red153",
           "id" : 8,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 149,
+            "line" : 153,
             "column" : 29,
             "source_fragment" : "= 3; ..."
           },
@@ -2026,10 +2026,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [9],
-          "actions" : ["red149"],
+          "actions" : ["red153"],
           "base_default_next" : null,
           "next_tables" : {
-            "red149" : null
+            "red153" : null
           },
           "default_entry" : {
             "action_id" : 9,
@@ -2039,11 +2039,11 @@
           }
         },
         {
-          "name" : "tbl_red154",
+          "name" : "tbl_red158",
           "id" : 9,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 154,
+            "line" : 158,
             "column" : 16,
             "source_fragment" : "mark_to_drop(std); ..."
           },
@@ -2055,10 +2055,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [10],
-          "actions" : ["red154"],
+          "actions" : ["red158"],
           "base_default_next" : null,
           "next_tables" : {
-            "red154" : null
+            "red158" : null
           },
           "default_entry" : {
             "action_id" : 10,
@@ -2075,7 +2075,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 124,
+            "line" : 128,
             "column" : 12,
             "source_fragment" : "std.deq_timedelta > longest"
           },
@@ -2093,15 +2093,15 @@
               }
             }
           },
-          "true_next" : "tbl_red125",
-          "false_next" : "tbl_red129"
+          "true_next" : "tbl_red129",
+          "false_next" : "tbl_red133"
         },
         {
           "name" : "node_11",
           "id" : 2,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 136,
+            "line" : 140,
             "column" : 12,
             "source_fragment" : "avg >= 2 * MAX_TH"
           },
@@ -2119,7 +2119,7 @@
               }
             }
           },
-          "true_next" : "tbl_red137",
+          "true_next" : "tbl_red141",
           "false_next" : "node_13"
         },
         {
@@ -2127,7 +2127,7 @@
           "id" : 3,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 138,
+            "line" : 142,
             "column" : 19,
             "source_fragment" : "avg >= MAX_TH"
           },
@@ -2145,7 +2145,7 @@
               }
             }
           },
-          "true_next" : "tbl_red140",
+          "true_next" : "tbl_red144",
           "false_next" : "node_15"
         },
         {
@@ -2153,7 +2153,7 @@
           "id" : 4,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 142,
+            "line" : 146,
             "column" : 19,
             "source_fragment" : "avg > MIN_TH"
           },
@@ -2171,7 +2171,7 @@
               }
             }
           },
-          "true_next" : "tbl_red144",
+          "true_next" : "tbl_red148",
           "false_next" : "node_17"
         },
         {
@@ -2179,7 +2179,7 @@
           "id" : 5,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 147,
+            "line" : 151,
             "column" : 12,
             "source_fragment" : "congested && hdr.ipv4.isValid()"
           },
@@ -2219,25 +2219,25 @@
           "id" : 6,
           "source_info" : {
             "filename" : "red.p4",
-            "line" : 148,
+            "line" : 152,
             "column" : 16,
-            "source_fragment" : "hdr.ipv4.ecn == 1 || hdr.ipv4.ecn == 2"
+            "source_fragment" : "hdr.ipv4.ecn != 0 && hdr.ipv4.ihl == 5"
           },
           "expression" : {
             "type" : "expression",
             "value" : {
-              "op" : "or",
+              "op" : "and",
               "left" : {
                 "type" : "expression",
                 "value" : {
-                  "op" : "==",
+                  "op" : "!=",
                   "left" : {
                     "type" : "field",
                     "value" : ["ipv4", "ecn"]
                   },
                   "right" : {
                     "type" : "hexstr",
-                    "value" : "0x01"
+                    "value" : "0x00"
                   }
                 }
               },
@@ -2247,18 +2247,18 @@
                   "op" : "==",
                   "left" : {
                     "type" : "field",
-                    "value" : ["ipv4", "ecn"]
+                    "value" : ["ipv4", "ihl"]
                   },
                   "right" : {
                     "type" : "hexstr",
-                    "value" : "0x02"
+                    "value" : "0x05"
                   }
                 }
               }
             }
           },
-          "true_next" : "tbl_red149",
-          "false_next" : "tbl_red154"
+          "true_next" : "tbl_red153",
+          "false_next" : "tbl_red158"
         }
       ]
     }
@@ -2269,7 +2269,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "red.p4",
-        "line" : 165,
+        "line" : 170,
         "column" : 8,
         "source_fragment" : "update_checksum( ..."
       },
@@ -2281,11 +2281,31 @@
       "if_cond" : {
         "type" : "expression",
         "value" : {
-          "op" : "d2b",
-          "left" : null,
+          "op" : "and",
+          "left" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "d2b",
+              "left" : null,
+              "right" : {
+                "type" : "field",
+                "value" : ["ipv4", "$valid$"]
+              }
+            }
+          },
           "right" : {
-            "type" : "field",
-            "value" : ["ipv4", "$valid$"]
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "field",
+                "value" : ["ipv4", "ihl"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x05"
+              }
+            }
           }
         }
       }

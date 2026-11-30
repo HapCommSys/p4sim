@@ -39,6 +39,7 @@ cpp_examples = [
     ("p4-priority-queues --priority=0", "True", "False"),
     ("p4-codel --seconds=4", "True", "False"),
     ("p4-codel --aqm=none --seconds=4", "True", "False"),
+    ("p4-codel --model=ns3 --seconds=4", "True", "False"),
     ("p4-red --seconds=4", "True", "False"),
     ("p4-red --ecn=0 --seconds=4", "True", "False"),
     ("p4-latency", "True", "False"),

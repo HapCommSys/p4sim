@@ -14,10 +14,14 @@
 // changes only when packets leave, so a slow one would stay high after the
 // queue has drained, and RED would drop or mark the next packets anyway:
 // without RED's decay over idle time, the weight here is large (1/16).
-// A congested packet that is ECN-capable (ECN 1 or 2) gets ECN 3 (congestion
-// experienced), as Linux RED with ECN does; any other is dropped. The switch
-// updates the IPv4 checksum. Registers count the packets, their time in the
-// queue (deq_timedelta, in nanoseconds), the marks and the drops.
+// A congested packet that is ECN-capable gets ECN 3 (congestion experienced),
+// as Linux RED with ECN does: ECN 1 or 2, and ECN 3 too, which an earlier
+// switch set and which counts as a mark. A packet that is not ECN-capable is
+// dropped, and so is one with IPv4 options, as the switch updates the checksum
+// of the 20-byte header only. The metadata are those of the output queues (the
+// default path of the switch): with EnableVoqFabric, enq_qdepth is the depth of
+// another queue. Registers count the packets, their time in the queue
+// (deq_timedelta, in nanoseconds), the marks and the drops.
 
 #include <core.p4>
 #include <v1model.p4>
@@ -145,7 +149,7 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
             congested = r < avg - MIN_TH;
         }
         if (congested && hdr.ipv4.isValid()) {
-            if (hdr.ipv4.ecn == 1 || hdr.ipv4.ecn == 2) {
+            if (hdr.ipv4.ecn != 0 && hdr.ipv4.ihl == 5) {
                 hdr.ipv4.ecn = 3;
                 bit<32> m;
                 marks.read(m, port);
@@ -162,8 +166,9 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
 
 control MyComputeChecksum(inout headers_t hdr, inout metadata_t meta) {
     apply {
+        // Only for a header without options: the field list covers 20 bytes
         update_checksum(
-            hdr.ipv4.isValid(),
+            hdr.ipv4.isValid() && hdr.ipv4.ihl == 5,
             { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.dscp, hdr.ipv4.ecn,
               hdr.ipv4.totalLen, hdr.ipv4.identification, hdr.ipv4.flags,
               hdr.ipv4.fragOffset, hdr.ipv4.ttl, hdr.ipv4.protocol,

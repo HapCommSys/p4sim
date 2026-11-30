@@ -4,20 +4,25 @@
 // CoDel in the egress (example p4-codel), the way P4-CoDel (Kundel et al.,
 // 2018) runs it on a Tofino switch. The egress pipeline runs when a packet
 // leaves its queue, so it sees how long the packet waited (deq_timedelta) and
-// can drop it there, as CoDel drops at dequeue (RFC 8289):
-// - A packet that waited less than TARGET, or leaves an empty queue behind,
-//   ends a period of queueing above the target.
-// - Once the waits stay above TARGET for INTERVAL, CoDel starts dropping: one
-//   packet now, then the next ones INTERVAL / sqrt(count) apart, until a packet
-//   waits less than TARGET again. A new period that starts soon after the last
-//   one goes on from the last count.
-// - The switch cannot take a square root: the table control_law holds
-//   INTERVAL / sqrt(count) for ranges of count (flowtable_0.txt, written by
-//   control_law.py).
-// The state is per egress port, in registers. codel_on (written by the flow
-// table, and by the example for --aqm=none) turns CoDel on and off; the
-// statistics registers count in both cases. Times are in nanoseconds: P4sim's
-// timestamps count nanoseconds, BMv2's microseconds.
+// can drop it there, as CoDel drops at dequeue. The state machine is that of
+// RFC 8289 (and Linux), per egress port:
+// - A packet that waited less than TARGET, or leaves at most one packet behind
+//   in its queue (deq_qdepth), ends a period of waits above TARGET.
+// - Once the waits have stayed above TARGET for INTERVAL, CoDel starts
+//   dropping: this packet, then one when drop_next is due, with drop_next
+//   INTERVAL / sqrt(count) after the previous one, until a packet waits less
+//   than TARGET again. RFC 8289 drops in a loop at dequeue; here the packets
+//   that leave one after the other at the same time play the loop.
+// - A new period that starts less than 16 x INTERVAL after the last scheduled
+//   drop resumes at count - last_count, if that is above 1, and else at 1.
+// The switch cannot take a square root: the table control_law holds
+// INTERVAL / sqrt(count) for ranges of count (flowtable_0.txt, written by
+// control_law.py).
+// The metadata are those of the output queues (the default path of the switch):
+// with EnableVoqFabric, deq_qdepth is the depth of another queue. codel_on
+// (written by the flow table, and by the example for --aqm=none) turns CoDel on
+// and off; the statistics registers count in both cases. Times are in
+// nanoseconds: P4sim's timestamps count nanoseconds, BMv2's microseconds.
 
 #include <core.p4>
 #include <v1model.p4>
@@ -104,7 +109,8 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
     register<bit<1>>(1) codel_on;              // 1: CoDel drops
     register<bit<48>>(PORTS) first_above_time; // when the waits will have been above TARGET for INTERVAL; 0: not above
     register<bit<1>>(PORTS) dropping;          // in a dropping period
-    register<bit<48>>(PORTS) drop_next;        // when to drop the next packet
+    register<bit<48>>(PORTS) drop_next;        // when the next drop is due
+    register<bit<1>>(PORTS) schedule_next;     // the last packet was dropped: schedule the next drop
     register<bit<32>>(PORTS) drop_count;       // CoDel's count
     register<bit<32>>(PORTS) last_count;       // the count at the start of the last period
 
@@ -145,11 +151,12 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
         if (on == 1) {
             bit<48> now = std.egress_global_timestamp;
 
-            // Have the waits been above TARGET for INTERVAL?
+            // Have the waits been above TARGET for INTERVAL? (RFC 8289: at most
+            // one packet of up to an MTU may stay in the queue)
             bool okToDrop = false;
             bit<48> firstAbove;
             first_above_time.read(firstAbove, port);
-            if (sojourn < TARGET || std.deq_qdepth == 0) {
+            if (sojourn < TARGET || std.deq_qdepth <= 1) {
                 firstAbove = 0;
             } else if (firstAbove == 0) {
                 firstAbove = now + INTERVAL;
@@ -162,22 +169,26 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
             dropping.read(inDropping, port);
             bit<48> next;
             drop_next.read(next, port);
+            bit<1> scheduleNext;
+            schedule_next.read(scheduleNext, port);
             bit<32> count;
             drop_count.read(count, port);
+
             bool drop = false;
-            bool schedule = false;
+            bool lookUp = false; // next = base + INTERVAL / sqrt(count)
+            bit<48> base = next;
             if (inDropping == 1) {
                 if (!okToDrop) {
                     inDropping = 0; // a short wait again: the period ends
-                } else if (now >= next) {
-                    drop = true;
-                    count = count + 1;
-                    schedule = true; // the next drop, from the time of this one
+                    scheduleNext = 0;
+                } else if (scheduleNext == 1) {
+                    lookUp = true; // the next drop after the one before this packet
                 }
             } else if (okToDrop) {
+                // A new period: drop now. One that starts soon after the last
+                // one resumes at the count of that one's own drops.
                 drop = true;
                 inDropping = 1;
-                // A period that starts soon after the last one goes on from its count
                 bit<32> last;
                 last_count.read(last, port);
                 bit<32> delta = count - last;
@@ -187,16 +198,24 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
                     count = 1;
                 }
                 last_count.write(port, count);
-                next = now;
-                schedule = true;
+                base = now;
+                lookUp = true;
             }
-            if (schedule) {
+            if (lookUp) {
                 meta.count = count;
                 control_law.apply();
-                next = next + gap;
+                next = base + gap;
+                scheduleNext = 0;
+            }
+            if (inDropping == 1 && !drop && now >= next) {
+                // The next drop is due
+                drop = true;
+                count = count + 1;
+                scheduleNext = 1;
             }
             dropping.write(port, inDropping);
             drop_next.write(port, next);
+            schedule_next.write(port, scheduleNext);
             drop_count.write(port, count);
 
             if (drop) {
