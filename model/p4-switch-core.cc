@@ -1393,6 +1393,44 @@ P4SwitchCore::SetFlowTableLoader(P4SwitchNetDevice::FlowTableLoader loader)
     m_flowTableLoader = loader;
 }
 
+void
+P4SwitchCore::StartThriftServer()
+{
+    // The server is started once per switch: later calls use it. A second
+    // server could not bind the port, and BMv2 would end the process.
+    if (m_thriftServerStarted)
+    {
+        return;
+    }
+    NS_ABORT_MSG_IF(m_thriftPort == 0,
+                    "Switch ID " << m_p4SwitchId
+                                 << ": StartThriftServer() before InitializeSwitchFromP4Json()");
+    m_thriftServerStarted = true;
+    int port = get_runtime_port();
+    // The server thread points bm_runtime::processor_ to its processor, registers
+    // BMv2's services, and then listens. For the second and later switches of a
+    // process, start_server() returns before that, so wait until the server
+    // listens (at most 5 s): then the services of this switch are registered
+    // after BMv2's, and only to its own processor, never to the server of
+    // another switch.
+    auto previousProcessor = bm_runtime::processor_;
+    bm_runtime::start_server(this, port);
+    for (int i = 0; i < 500 && !ServerListens(port); i++)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    if (ServerListens(port) && bm_runtime::processor_ != previousProcessor)
+    {
+        GuardThriftServices();
+    }
+    else
+    {
+        NS_LOG_WARN("Switch ID: " << m_p4SwitchId
+                                  << " Thrift server not started in time, so the commands "
+                                     "of the target (e.g. mirroring_add) are not available");
+    }
+}
+
 bool
 P4SwitchCore::IsThriftServerStarted() const
 {
@@ -1548,36 +1586,8 @@ P4SwitchCore::RunCli(const std::string& commandsFile,
         input << command.second << "\n";
     }
 
-    // Get runtime port and start the server
+    StartThriftServer();
     int port = get_runtime_port();
-    // The server thread points bm_runtime::processor_ to its processor, registers
-    // BMv2's services, and then listens. For the second and later switches of a
-    // process, start_server() returns before that, so wait until the server
-    // listens (at most 5 s): then the services of this switch are registered
-    // after BMv2's, and only to its own processor, never to the server of
-    // another switch.
-    // The server is started once per switch: later calls use it. A second
-    // server could not bind the port, and BMv2 would end the process.
-    if (!m_thriftServerStarted)
-    {
-        m_thriftServerStarted = true;
-        auto previousProcessor = bm_runtime::processor_;
-        bm_runtime::start_server(this, port);
-        for (int i = 0; i < 500 && !ServerListens(port); i++)
-        {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        if (ServerListens(port) && bm_runtime::processor_ != previousProcessor)
-        {
-            GuardThriftServices();
-        }
-        else
-        {
-            NS_LOG_WARN("Switch ID: " << m_p4SwitchId
-                                      << " Thrift server not started in time, so the commands "
-                                         "of the target (e.g. mirroring_add) are not available");
-        }
-    }
 
     // The CLI reads the commands from a file in memory, which leaves nothing on the
     // disk if this process is killed. Hosts with vm.memfd_noexec=2 want the flag,

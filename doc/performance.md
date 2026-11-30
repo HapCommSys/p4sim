@@ -199,9 +199,9 @@ and 2.84 s, k=8: 29.7 s and 25.8 s, k=16: 36.0 s and 33.9 s).
   0.39 s, k=16 246 s → 4.8 s.
 - **Memory** grows by 0.9 MB per switch for k=4 and k=8 and by 1.5 MB for k=16,
   whose tables are 8 times larger.
-- **File descriptors.** Each switch keeps 3 open and one thread. A switch on
-  which a runtime CLI has run (`FlowTableLoader` `Cli`, or a flow table that
-  needs the CLI) keeps 8, with the sockets of its Thrift server, and two
+- **File descriptors.** Each switch keeps 3 open and one thread. A switch whose
+  Thrift server runs (`StartThriftServer`, `FlowTableLoader` `Cli`, or a flow
+  table that needs the CLI) keeps 8, with the sockets of the server, and two
   threads. With the usual limit of 1024 descriptors (`ulimit -n`), a simulation
   has room for about 330 switches, or about 120 with the CLI: k=16 runs within
   the limit, but stops with "Too many open files" with the CLI unless the limit

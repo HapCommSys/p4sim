@@ -92,9 +92,10 @@ a value at which the CLI itself would stop (an IPv4 byte above 255, for
 example), runs in the CLI as a whole, with a warning on stderr that names the
 command. `Cli` always runs the CLI, a Python program per switch: about 85 ms per
 switch and 0.2 ms per entry, against 3 µs per entry in the process
-([performance.md](performance.md)). Only the CLI starts the Thrift server of a
-switch (`ThriftPort`, `P4SwitchCore::IsThriftServerStarted()`): to connect a
-runtime CLI of your own, set `FlowTableLoader` to `Cli`.
+([performance.md](performance.md)). The in-process load starts no Thrift server;
+the CLI does. To connect a runtime CLI of your own to a switch (`ThriftPort`),
+set `StartThriftServer` to true: the switch then starts its server after the
+flow table (`P4SwitchCore::StartThriftServer()`, `IsThriftServerStarted()`).
 
 ## Time and random numbers in the P4 program
 

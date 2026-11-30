@@ -122,6 +122,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | `JsonPath` | Path to the compiled P4 program (JSON) |
 | `FlowTablePath` | Path to the flow-table file, commands of the runtime CLI of the architecture, run at start-up |
 | `FlowTableLoader` | `Auto` (default): run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI, with a warning. `Cli`: always the CLI, a Python program per switch, much slower ([doc/switch.md](doc/switch.md#pipeline-and-queues-of-the-switch)) |
+| `StartThriftServer` | Start the Thrift server of the switch at start-up, for a runtime CLI of your own (`ThriftPort`); default false. The CLI that runs a flow table starts it anyway |
 | `P4SwitchArch` | Architecture: 0 V1model, 1 PSA, 2 PNA, 3 Pipeline |
 | `SwitchRate` | v1model and PSA: packet rate of the whole P4 pipeline, in packets per second; 0 (default) = no limit |
 | `PipelineDelay` | Latency of every packet in the P4 pipeline; 0 (default) = none |
@@ -216,8 +217,8 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 - PNA has no `recirculate()` and no `mirror_packet()`, as BMv2's `pna_nic` has neither: a PNA program that calls one is rejected when the switch loads it.
 - v1model direct meters (`direct_meter`) count wall-clock time, as BMv2 runs them; `meter.execute_meter()` counts simulation time ([doc/switch.md](doc/switch.md#time-and-random-numbers-in-the-p4-program)).
 - The pipeline core (`P4SwitchArch` 3) has no output queue: a congested port can lose frames. It has no packet replication engine either: multicast (`mcast_grp`), clones, resubmit and recirculation have no effect, and the frame goes to `egress_spec` only. The switch warns on stderr, once for each of them, when the P4 program asks for one.
-- Each switch keeps 3 file descriptors open, 8 once a runtime CLI has run on it (its Thrift server): with the usual limit of 1024, about 330 switches fit in one simulation (120 with the CLI); raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
-- The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. It starts with the first runtime CLI that runs on the switch (`FlowTableLoader` `Cli`, a flow table that needs the CLI, `P4SwitchCore::ExecuteCliCommands()`). BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
+- Each switch keeps 3 file descriptors open, 8 once its Thrift server runs: with the usual limit of 1024, about 330 switches fit in one simulation (120 with the server); raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
+- The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. It starts with `StartThriftServer` or with the first runtime CLI that runs on the switch (`FlowTableLoader` `Cli`, a flow table that needs the CLI, `P4SwitchCore::ExecuteCliCommands()`). BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
 
 [doc/TODO.md](doc/TODO.md) has the details and the other open items.
 

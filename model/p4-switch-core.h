@@ -272,10 +272,22 @@ class P4SwitchCore : public bm::Switch
     void SetFlowTableLoader(P4SwitchNetDevice::FlowTableLoader loader);
 
     /**
+     * @brief Start the Thrift server of this switch, unless it runs already
+     *
+     * A runtime CLI or controller of your own can then connect to
+     * GetThriftPort(). The first runtime CLI that runs on the switch
+     * (ExecuteCliCommands()) starts it too, and P4SwitchNetDevice does at
+     * start-up with its StartThriftServer attribute. BMv2 cannot stop the
+     * server: it runs until the process ends. Call it after
+     * InitializeSwitchFromP4Json().
+     */
+    void StartThriftServer();
+
+    /**
      * @brief Whether the Thrift server of this switch runs
      *
-     * The first runtime CLI that runs on the switch (ExecuteCliCommands())
-     * starts it. A runtime CLI of your own can then connect to GetThriftPort().
+     * StartThriftServer() starts it, also the first runtime CLI that runs on
+     * the switch (ExecuteCliCommands()).
      *
      * @return true once it was started
      */
@@ -516,7 +528,7 @@ class P4SwitchCore : public bm::Switch
     /**
      * @brief Add the Thrift services of the target to the Thrift server of this
      * switch, such as "simple_switch" for the commands that simple_switch_CLI adds
-     * to the runtime CLI, with AddThriftService(). ExecuteCliCommands() calls it
+     * to the runtime CLI, with AddThriftService(). StartThriftServer() calls it
      * after starting the server. The default adds none.
      */
     virtual void AddThriftServices();
@@ -748,7 +760,7 @@ class P4SwitchCore : public bm::Switch
     class MirroringSessions;            //!< Mirroring sessions for clone .etc
     std::mt19937_64 m_randomEngine;     //!< Random numbers of the P4 program
     int m_thriftPort{0};                //!< Thrift port of the switch (allocated at init)
-    bool m_thriftServerStarted{false};  //!< ExecuteCliCommands() started the Thrift server
+    bool m_thriftServerStarted{false};  //!< StartThriftServer() started the Thrift server
     uint16_t m_requestedThriftPort{0};  //!< Requested Thrift port, 0 = automatic
     std::string m_bmLogLevel{"off"};    //!< BMv2 log level
     size_t m_nbQueuesPerPort;           //!< Number of queues per port (default 8)
@@ -761,7 +773,7 @@ class P4SwitchCore : public bm::Switch
      * @brief Register the Thrift services of this switch, guarded (see
      * StopThriftServices()): BMv2's "standard" and "simple_pre"/"simple_pre_lag",
      * which the server added unguarded, and those of the target
-     * (AddThriftServices()). ExecuteCliCommands() calls it once the server listens.
+     * (AddThriftServices()). StartThriftServer() calls it once the server listens.
      */
     void GuardThriftServices();
 

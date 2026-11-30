@@ -561,6 +561,7 @@ class P4SwitchNetDevice : public NetDevice
     std::string m_jsonPath;
     std::string m_flowTablePath;
     FlowTableLoader m_flowTableLoader{FLOW_TABLE_AUTO}; //!< "FlowTableLoader" attribute
+    bool m_startThriftServer{false};                    //!< "StartThriftServer" attribute
     std::string m_bmLogLevel; //!< BMv2 log level ("trace" ... "off")
     uint16_t m_thriftPort;    //!< Requested Thrift port, 0 = automatic
 

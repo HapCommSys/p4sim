@@ -159,8 +159,10 @@ Scope and Limitations
   (``mcast_grp``), clones, resubmit and recirculation have no effect, and the
   frame goes to ``egress_spec`` only.  The switch warns on stderr, once for
   each of them, when the P4 program asks for one.
-* The Thrift server of a switch runs in its own thread.  Use the runtime CLIs
-  before and after the simulation, and ``P4Controller`` during it.  BMv2 cannot
+* The Thrift server of a switch runs in its own thread.  It starts with
+  ``StartThriftServer`` or with the first runtime CLI that runs on the switch.
+  Use the runtime CLIs before and after the simulation, and ``P4Controller``
+  during it.  BMv2 cannot
   stop the server, so the Thrift port of a destroyed switch stays open; it
   answers every call with an error.
 
@@ -277,6 +279,9 @@ Attributes of ``ns3::P4SwitchNetDevice``:
    * - ``FlowTableLoader``
      - Auto
      - ``Auto``: run the flow table in the process, as the runtime CLI would; a file with a command that only the CLI runs goes to the CLI. ``Cli``: always the CLI
+   * - ``StartThriftServer``
+     - false
+     - Start the Thrift server of the switch at start-up, for a runtime CLI of your own; the CLI that runs a flow table starts it anyway
    * - ``P4SwitchArch``
      - 0
      - Architecture: 0 V1model, 1 PSA, 2 PNA, 3 Pipeline
