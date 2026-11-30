@@ -7,9 +7,10 @@
  *   the coefficients of profiles/tofino-like.json: each term within 0.01 ns of
  *   the vectors of the handoff spec, which the formula gives. Inputs outside
  *   the model's range give warnings.
- * - The latency features of a program: its parse states and tables from the
- *   BMv2 JSON, and per packet the parse states it passed and the tables it
- *   matched, from BMv2's pipeline events (p4src/latency).
+ * - The latency features of a program: its parse states (also into a header
+ *   union stack) and tables from the BMv2 JSON, and per packet the parse states
+ *   it passed and the tables it matched, from BMv2's pipeline events
+ *   (p4src/latency). A number that does not fit its profile field is an error.
  * - Store-and-forward with the tofino-like profile: a frame leaves the switch
  *   MAC receive + Model A + egress after its last bit; the switch reports the
  *   first and last bit of each frame; a short frame does not overtake a long
@@ -18,7 +19,8 @@
  * - The bytes each kind of port puts on the wire around a frame; with
  *   queue_capacity 0, a CSMA bridge port is busy for its frame, FCS and the
  *   channel's delay (v1model and the pipeline core), and the first bit of a
- *   frame it receives.
+ *   frame it receives; the port is busy for the frame as the egress sends it
+ *   (p4src/latency/egress_size_v1model.p4).
  * - C1-C9: the zero-buffer cut-through switch of the cut-through-reference
  *   profile, in the 3-port configuration (C1 and C6 also with 4 ports), cycle
  *   for cycle as the RTL simulation of the handoff spec: fixed latency from the
@@ -27,7 +29,8 @@
  * - Learning: a table of 4 entries (the profile's capacity, or the P4 table's
  *   size) that replaces the oldest and ages entries after 300 s (data plane),
  *   the control-plane path with its delay, and a program swap, after which
- *   the table learns again.
+ *   the table learns again; it forgets the entries the control plane deletes,
+ *   clears or resets.
  */
 
 #include "ns3/core-module.h"
@@ -121,6 +124,7 @@ struct Setup
     uint64_t switchRate{0};                  ///< SwitchRate
     uint32_t queueBufferSize{0};             ///< QueueBufferSize; 0: its default
     bool enableSwap{false};                  ///< EnableSwap
+    uint32_t arch{P4SWITCH_ARCH_V1MODEL};    ///< P4SwitchArch
 };
 
 /// The MAC address of host \p i: A, B, C, D = 00:00:00:00:00:0a, 0b, 0c, 0d
@@ -139,7 +143,7 @@ Build(const Setup& setup)
     Network net;
     Ptr<Node> switchNode = CreateObject<Node>();
     net.sw = CreateObject<P4SwitchNetDevice>();
-    net.sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+    net.sw->SetAttribute("P4SwitchArch", UintegerValue(setup.arch));
     net.sw->SetAttribute("JsonPath", StringValue(GetP4TestPath() + "/" + setup.json));
     net.sw->SetAttribute(
         "FlowTablePath",
@@ -182,6 +186,16 @@ void
 SendFrame(Ptr<SwitchedEthernetHostDevice> host, Mac48Address dst, uint32_t frameBytes)
 {
     host->Send(Create<Packet>(frameBytes - 14), dst, ETHERTYPE);
+}
+
+/// Host \p host sends a frame of \p frameBytes with EtherType \p etherType to \p dst
+void
+SendTyped(Ptr<SwitchedEthernetHostDevice> host,
+          Mac48Address dst,
+          uint32_t frameBytes,
+          uint16_t etherType)
+{
+    host->Send(Create<Packet>(frameBytes - 14), dst, etherType);
 }
 
 /// Host \p host sends a frame with \p source as its source address
@@ -386,6 +400,93 @@ class ModelAWarningsTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * A whole number in a profile that does not fit its field (above 2^32 - 1,
+ * negative or a fraction) is an error that names the field, not a value that
+ * wraps or is cut: TargetProfile::Read(), which Load() ends the simulation with
+ */
+class ProfileNumbersTestCase : public TestCase
+{
+  public:
+    ProfileNumbersTestCase()
+        : TestCase("Target profile: a number that does not fit its field is an error")
+    {
+    }
+
+  private:
+    /**
+     * Read \p text as a profile file
+     * \param[out] profile the profile, or nullptr
+     * \return the error; "" if the profile was read
+     */
+    std::string ReadText(const std::string& text, std::shared_ptr<const TargetProfile>* profile)
+    {
+        const std::string path = CreateTempDirFilename("profile.json");
+        std::ofstream(path) << text;
+        std::string error;
+        *profile = TargetProfile::Read(path, &error);
+        return error;
+    }
+
+    /// \return the error of a valid fixed-latency profile with \p fields added
+    std::string ReadWith(const std::string& fields,
+                         std::shared_ptr<const TargetProfile>* profile = nullptr)
+    {
+        const std::string valid = R"({"name": "t", "forwarding_mode": "store_and_forward",
+            "ingress_latency_model": "fixed", "fixed_latency_ns": 0,
+            "preamble_bytes": 8, "ipg_bytes": 12)";
+        std::shared_ptr<const TargetProfile> read;
+        std::string error = ReadText(valid + fields + "}", &read);
+        if (profile)
+        {
+            *profile = read;
+        }
+        return error;
+    }
+
+    void DoRun() override
+    {
+        std::shared_ptr<const TargetProfile> profile;
+        NS_TEST_EXPECT_MSG_EQ(ReadWith(R"(, "clock_period_ns": 4294967295)", &profile),
+                              "",
+                              "The largest value");
+        NS_TEST_ASSERT_MSG_EQ((profile != nullptr), true, "The profile was not read");
+        NS_TEST_EXPECT_MSG_EQ(profile->clockPeriod, NanoSeconds(4294967295), "clock_period_ns");
+
+        // 5e9 ns would wrap to 705032704 ns in 32 bits
+        const std::vector<std::string> fields = {R"("clock_period_ns": 5e9)",
+                                                 R"("queue_capacity": 4294967296)",
+                                                 R"("egress_guard_ns": -1)",
+                                                 R"("table_capacity": 2.5)"};
+        for (const std::string& field : fields)
+        {
+            const std::string name = field.substr(0, field.find(':'));
+            std::string error = ReadWith(", " + field, &profile);
+            NS_TEST_EXPECT_MSG_EQ((profile == nullptr), true, field << " was read");
+            NS_TEST_EXPECT_MSG_NE(error.find(name + " must be a whole number from 0 to 4294967295"),
+                                  std::string::npos,
+                                  field << ": " << error);
+        }
+
+        // The key widths of Model A's validity range: 8.5 would be cut to 8
+        std::ifstream file(GetP4SimDir() + "/profiles/tofino-like.json");
+        std::stringstream tofino;
+        tofino << file.rdbuf();
+        const std::string keyBits = R"("key_bits": [8, 16, 32])";
+        const size_t at = tofino.str().find(keyBits);
+        NS_TEST_ASSERT_MSG_NE(at, std::string::npos, "tofino-like.json has no " << keyBits);
+        NS_TEST_EXPECT_MSG_EQ(ReadText(tofino.str(), &profile), "", "tofino-like");
+        std::string text = tofino.str();
+        text.replace(at, keyBits.size(), R"("key_bits": [8.5, 16, 32])");
+        std::string error = ReadText(text, &profile);
+        NS_TEST_EXPECT_MSG_EQ((profile == nullptr), true, "key_bits 8.5 was read");
+        NS_TEST_EXPECT_MSG_NE(error.find("each of \"key_bits\" must be a whole number"),
+                              std::string::npos,
+                              "key_bits 8.5: " << error);
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The latency features of a program from its BMv2 JSON, and per packet from
  * BMv2's events: an IPv4/UDP frame through p4src/latency passes three parse
  * states (14, 20, 8 bytes), matches route and source and misses port_filter
@@ -480,6 +581,71 @@ class ProgramFeaturesTestCase : public TestCase
             (features.missedTables == std::vector<std::string>{"MyIngress.port_filter"}),
             true,
             "Tables that missed");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * A parse state that extracts into a header union stack
+ * (p4src/latency/union_stack_v1model.p4), which p4c writes as [stack, member]:
+ * the features name the stack and the member, us[0].h1 and us[1].h2 form one
+ * state visit of 3 bytes, and a switch with the tofino-like profile (which
+ * reads the features) runs the program
+ */
+class UnionStackFeaturesTestCase : public TestCase
+{
+  public:
+    UnionStackFeaturesTestCase()
+        : TestCase("Latency features of a program that extracts into a header union stack")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        P4LatencyFeatures program;
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(
+            program.LoadFile(GetP4TestPath() + "/latency/union_stack_v1model.json", &error),
+            true,
+            error);
+        std::vector<std::string> extracts;
+        for (const P4LatencyFeatures::ParseState& state : program.GetParseStates())
+        {
+            if (state.name == "parse_us")
+            {
+                extracts = state.extracts;
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ((extracts == std::vector<std::string>{"us.h1", "us.h2"}),
+                              true,
+                              "What parse_us extracts");
+        // Header IDs in the JSON: ethernet 2, us[0].h1 3, us[1].h2 6
+        NS_TEST_EXPECT_MSG_EQ(
+            (program.GetStateBytes("parser", {2, 3, 6}) == std::vector<uint32_t>{14, 3}),
+            true,
+            "Header bytes per parse state");
+
+        Setup setup;
+        setup.json = "latency/union_stack_v1model.json";
+        setup.flowTable = "latency/union_stack_flowtable.txt";
+        setup.profile = "tofino-like";
+        setup.ports = 2;
+        setup.rate = "10Gbps";
+        Network net = Build(setup);
+        std::vector<Received> frames;
+        RecordAll(net, &frames);
+        Simulator::Schedule(MilliSeconds(1), &SendFrame, net.hosts[0], HostMac(1), 100);
+        Simulator::Stop(MilliSeconds(2));
+        Simulator::Run();
+        Simulator::Destroy();
+        NS_TEST_ASSERT_MSG_EQ(frames.size(), 1, "Frames that left the switch");
+        NS_TEST_EXPECT_MSG_EQ(frames[0].port, 1, "Port of the frame");
     }
 
     void DoTeardown() override
@@ -1245,6 +1411,140 @@ class LearningSwapTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * The control plane removes learned entries from BMv2's table: the learning
+ * table (cut-through reference: 4 entries, replace the oldest, data plane)
+ * forgets them, so they no longer count and their keys are learned again.
+ * Host 0 sends from S1 ... S4, which fill the table, then at 5 ms the runtime
+ * API (as P4Controller uses it):
+ * - clears the table, or resets the switch: then S4, known before, and S5 are
+ *   learned without an eviction;
+ * - deletes S2's entry: then S5 takes the free entry without an eviction, and
+ *   S2 is learned again and replaces S1.
+ */
+class LearningControlPlaneRemovalTestCase : public TestCase
+{
+  public:
+    /// What the control plane does
+    enum class Mode
+    {
+        CLEAR,  ///< ClearFlowTableEntries()
+        RESET,  ///< ResetState()
+        DELETE, ///< DeleteFlowEntry() of S2
+    };
+
+    explicit LearningControlPlaneRemovalTestCase(Mode mode)
+        : TestCase(std::string("Learning table: forgets what the control plane ") +
+                   (mode == Mode::CLEAR   ? "clears"
+                    : mode == Mode::RESET ? "resets"
+                                          : "deletes") +
+                   ", and learns it again"),
+          m_mode(mode)
+    {
+    }
+
+  private:
+    Mode m_mode; ///< see Mode
+
+    void DoRun() override
+    {
+        Setup setup;
+        setup.json = "cut_through/l2_switch_v1model.json";
+        setup.flowTable = "cut_through/flowtable_3ports.txt";
+        setup.profile = "cut-through-reference";
+        setup.learning = true;
+        Network net = Build(setup);
+        P4SwitchCore* core = net.sw->GetCore();
+        P4LearningTable* table = core->GetLearningTable();
+        NS_TEST_ASSERT_MSG_EQ((table != nullptr), true, "No learning table");
+
+        auto source = [](int i) {
+            std::ostringstream text;
+            text << "00:00:00:00:01:0" << i;
+            return Mac48Address(text.str().c_str());
+        };
+        auto key = [](Mac48Address mac) {
+            uint8_t bytes[6];
+            mac.CopyTo(bytes);
+            return std::string(reinterpret_cast<char*>(bytes), 6);
+        };
+        const std::string dmac = "MyIngress.dmac";
+        for (int i = 1; i <= 4; i++)
+        {
+            Simulator::Schedule(MilliSeconds(i), &SendFrom, net.hosts[0], source(i), 60);
+        }
+        uint32_t beforeRemoval = 0;
+        uint32_t afterRemoval = 0;
+        int removed = -1;
+        Simulator::Schedule(MilliSeconds(5), [&]() {
+            beforeRemoval = table->GetNEntries();
+            P4RuntimeApi api(*core);
+            if (m_mode == Mode::CLEAR)
+            {
+                removed = api.ClearFlowTableEntries(dmac, false);
+            }
+            else if (m_mode == Mode::RESET)
+            {
+                removed = api.ResetState();
+            }
+            else
+            {
+                bm::MatchTable::Entry entry;
+                std::vector<bm::MatchKeyParam> match = {
+                    bm::MatchKeyParam(bm::MatchKeyParam::Type::EXACT, key(source(2)))};
+                if (api.GetEntryFromKey(dmac, match, &entry) == 0)
+                {
+                    removed = api.DeleteFlowEntry(dmac, entry.handle);
+                }
+            }
+            afterRemoval = table->GetNEntries();
+        });
+        const bool deleteOne = m_mode == Mode::DELETE;
+        // Cleared: a known key, then a new one; one deleted: a new key, then the deleted one
+        Simulator::Schedule(MilliSeconds(6),
+                            &SendFrom,
+                            net.hosts[0],
+                            source(deleteOne ? 5 : 4),
+                            60);
+        Simulator::Schedule(MilliSeconds(7),
+                            &SendFrom,
+                            net.hosts[0],
+                            source(deleteOne ? 2 : 5),
+                            60);
+        Simulator::Stop(MilliSeconds(8));
+        Simulator::Run();
+
+        std::vector<std::string> params;
+        std::vector<bool> held;
+        for (int i = 1; i <= 5; i++)
+        {
+            held.push_back(table->Lookup(key(source(i)), &params));
+        }
+        const std::vector<bool> expected = deleteOne
+                                               ? std::vector<bool>{false, true, true, true, true}
+                                               : std::vector<bool>{false, false, false, true, true};
+        const uint32_t expectedAfterRemoval = deleteOne ? 3 : 0;
+        const uint32_t expectedEntries = deleteOne ? 4 : 2;
+        const uint64_t expectedEvictions = deleteOne ? 1 : 0;
+        NS_TEST_EXPECT_MSG_EQ(beforeRemoval, 4, "S1 ... S4 were not learned");
+        NS_TEST_EXPECT_MSG_EQ(removed, 0, "The runtime API call failed");
+        NS_TEST_EXPECT_MSG_EQ(afterRemoval, expectedAfterRemoval, "Entries after the removal");
+        NS_TEST_EXPECT_MSG_EQ((held == expected), true, "The entries the table holds");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEntries(), expectedEntries, "GetNEntries()");
+        NS_TEST_EXPECT_MSG_EQ(table->GetNEvictions(), expectedEvictions, "GetNEvictions()");
+        NS_TEST_EXPECT_MSG_EQ(P4RuntimeApi(*core).GetNumEntries(dmac),
+                              static_cast<int>(expectedEntries),
+                              "Entries in BMv2's table");
+        Simulator::Destroy();
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * A profile's queue_capacity sets the size of the output queues: hosts 0 and
  * 2 each send 20 frames to host 1 at once, so port 1 queues them. With
  * queue_capacity 2 (p4src/latency/profile_queue2.json, no latency) the switch
@@ -1508,6 +1808,132 @@ class BridgePortNoQueueTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * A port without a queue (p4src/latency/profile_queue0.json, no latency) is
+ * busy for the frame that its egress sends, not for the frame that reached the
+ * egress queues (p4src/latency/egress_size_v1model.p4; 100 Mbps links with
+ * Ethernet framing, so a frame takes 12 bytes more on the wire, and the port
+ * then needs the profile's 12-byte gap, 0.96 us). Host 0 sends a 400-byte
+ * frame A to host 1, which reaches the egress queues at T, when its last bit
+ * has arrived; host 2 then a 60-byte frame B to host 1:
+ * - the egress adds 100 bytes to A: port 1 is busy until T + 40.96 us, so B at
+ *   T + 38 us is dropped (A's 400 bytes alone would end at T + 32.96 us);
+ * - the egress removes 100 bytes from A: busy until T + 24.96 us, so B at
+ *   T + 30 us is sent;
+ * - the egress drops A: the port stays free, so B at T + 10 us is sent.
+ * Also with a fixed latency of 50 us (profile_queue0_latency.json), so that B
+ * enters the pipeline before A leaves it. On v1model and on the pipeline core,
+ * which runs the egress before the egress queues.
+ */
+class EgressSizeNoQueueTestCase : public TestCase
+{
+  public:
+    /// What the egress does to A
+    enum class Mode
+    {
+        GROW,   ///< adds 100 bytes (EtherType 0x88b6)
+        SHRINK, ///< removes 100 bytes (EtherType 0x88b7)
+        DROP,   ///< drops it (EtherType 0x88b8)
+    };
+
+    EgressSizeNoQueueTestCase(uint32_t arch, Mode mode)
+        : TestCase(std::string(arch == P4SWITCH_ARCH_V1MODEL ? "v1model" : "pipeline core") +
+                   ", queue_capacity 0: the port is busy for the frame the egress sends (" +
+                   (mode == Mode::GROW     ? "100 bytes added"
+                    : mode == Mode::SHRINK ? "100 bytes removed"
+                                           : "dropped") +
+                   ")"),
+          m_arch(arch),
+          m_mode(mode)
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        for (const char* profile : {"profile_queue0.json", "profile_queue0_latency.json"})
+        {
+            Run(profile);
+        }
+    }
+
+    /// Run the scenario with \p profile, in p4src/latency
+    void Run(const std::string& profile)
+    {
+        Setup setup;
+        setup.json = "latency/egress_size_v1model.json";
+        setup.profile = GetP4TestPath() + "/latency/" + profile;
+        setup.arch = m_arch;
+        Network net = Build(setup);
+        std::vector<Received> frames;
+        RecordAll(net, &frames);
+
+        uint16_t etherType = 0x88b8;
+        Time bAfterA = MicroSeconds(10);
+        if (m_mode == Mode::GROW)
+        {
+            etherType = 0x88b6;
+            bAfterA = MicroSeconds(38);
+        }
+        else if (m_mode == Mode::SHRINK)
+        {
+            etherType = 0x88b7;
+            bAfterA = MicroSeconds(30);
+        }
+        // A's last bit arrives 32.96 us after host 0 started it (412 bytes on
+        // the wire), B's 5.76 us after host 2 started it (72 bytes)
+        const Time arrivalA = MilliSeconds(1) + NanoSeconds(32960);
+        Simulator::Schedule(MilliSeconds(1), &SendTyped, net.hosts[0], HostMac(1), 400, etherType);
+        Simulator::Schedule(arrivalA + bAfterA - NanoSeconds(5760),
+                            &SendTyped,
+                            net.hosts[2],
+                            HostMac(1),
+                            60,
+                            ETHERTYPE);
+        Simulator::Stop(MilliSeconds(2));
+        Simulator::Run();
+        const uint64_t busyDrops = net.sw->GetCore()->GetEgressBusyDrops();
+        Simulator::Destroy();
+
+        std::vector<uint32_t> sizes;
+        for (const Received& f : frames)
+        {
+            if (f.port == 1)
+            {
+                sizes.push_back(f.bytes);
+            }
+        }
+        std::vector<uint32_t> expected = {500};
+        uint64_t expectedDrops = 1;
+        if (m_mode != Mode::GROW)
+        {
+            expected = (m_mode == Mode::SHRINK) ? std::vector<uint32_t>{300, 60}
+                                                : std::vector<uint32_t>{60};
+            expectedDrops = 0;
+        }
+        std::ostringstream got;
+        for (uint32_t bytes : sizes)
+        {
+            got << " " << bytes;
+        }
+        NS_TEST_EXPECT_MSG_EQ((sizes == expected),
+                              true,
+                              profile << ": frames host 1 got (bytes):" << got.str());
+        NS_TEST_EXPECT_MSG_EQ(busyDrops,
+                              expectedDrops,
+                              profile << ": frames dropped at the busy port");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    uint32_t m_arch; ///< P4SwitchArch
+    Mode m_mode;     ///< what the egress does to A
+};
+
+/**
+ * \ingroup p4sim-tests
  * The latency models of the target profiles
  */
 static class P4LatencyTestSuite : public TestSuite
@@ -1565,7 +1991,9 @@ static class P4LatencyTestSuite : public TestSuite
             AddTestCase(new ModelAVectorTestCase(vector), P4SIM_TEST_QUICK);
         }
         AddTestCase(new ModelAWarningsTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new ProfileNumbersTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new ProgramFeaturesTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new UnionStackFeaturesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new StoreAndForwardLatencyTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PipelineOrderTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new SwitchRateLatencyTestCase(false), P4SIM_TEST_QUICK);
@@ -1588,6 +2016,12 @@ static class P4LatencyTestSuite : public TestSuite
                                                           NanoSeconds(gap),
                                                           dropped),
                             P4SIM_TEST_QUICK);
+            }
+            for (auto mode : {EgressSizeNoQueueTestCase::Mode::GROW,
+                              EgressSizeNoQueueTestCase::Mode::SHRINK,
+                              EgressSizeNoQueueTestCase::Mode::DROP})
+            {
+                AddTestCase(new EgressSizeNoQueueTestCase(arch, mode), P4SIM_TEST_QUICK);
             }
         }
 
@@ -1658,5 +2092,11 @@ static class P4LatencyTestSuite : public TestSuite
         }
         AddTestCase(new ControlPlaneLearningTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new LearningSwapTestCase(), P4SIM_TEST_QUICK);
+        for (auto mode : {LearningControlPlaneRemovalTestCase::Mode::CLEAR,
+                          LearningControlPlaneRemovalTestCase::Mode::RESET,
+                          LearningControlPlaneRemovalTestCase::Mode::DELETE})
+        {
+            AddTestCase(new LearningControlPlaneRemovalTestCase(mode), P4SIM_TEST_QUICK);
+        }
     }
 } g_p4LatencyTestSuite;

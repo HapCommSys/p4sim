@@ -144,7 +144,9 @@ class P4SwitchNetDevice : public NetDevice
      * tell the P4 core that the port is free again. For a device without a
      * PhyTxEnd trace (e.g. SimpleNetDevice), the port is free again one transmission
      * time after the device has taken a frame, computed from the device's
-     * "DataRate" (see GetPortDataRate()); without a data rate, at once.
+     * "DataRate" (see GetPortDataRate()); without a data rate, at once. While
+     * the device's link is down (IsLinkUp()), frames for the port are dropped
+     * (MacTxDrop) and the port stays free.
      */
     void AddBridgePort(Ptr<NetDevice> bridgePort);
 
@@ -530,7 +532,8 @@ class P4SwitchNetDevice : public NetDevice
      * \brief Send \p frame, a full Ethernet frame, on bridge port \p port. The
      *        port-TX-done callback runs when the port is free again (see
      *        AddBridgePort()).
-     * \return true if the device accepted it.
+     * \return true if the device accepted it; false if it did not or its
+     *         link is down (the frame is dropped, MacTxDrop)
      */
     bool SendOnBridgePort(uint32_t port, Ptr<Packet> frame);
 

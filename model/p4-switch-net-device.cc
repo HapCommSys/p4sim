@@ -872,13 +872,17 @@ P4SwitchNetDevice::SendNs3Packet(Ptr<Packet> packetOut,
     m_snifferTrace(packetOut);
     m_promiscSnifferTrace(packetOut);
 
-    // The P4 pipeline delivers a full Ethernet frame.
-    if (m_bridgePorts[outPort])
+    // The P4 pipeline delivers a full Ethernet frame: to the bridge port's
+    // device, or directly onto the channel
+    const auto port = static_cast<uint32_t>(outPort);
+    bool sent = m_bridgePorts[port] ? SendOnBridgePort(port, packetOut)
+                                    : TransmitOn(port, packetOut, txTime);
+    P4SwitchCore* core = GetCore();
+    if (sent && core)
     {
-        return SendOnBridgePort(static_cast<uint32_t>(outPort), packetOut);
+        core->NoteDeparture(port, packetOut->GetSize()); // the frame as the egress made it
     }
-    // Transmit it directly onto the channel.
-    return TransmitOn(static_cast<uint32_t>(outPort), packetOut, txTime);
+    return sent;
 }
 
 bool
@@ -1151,6 +1155,15 @@ P4SwitchNetDevice::ReceiveFromDevice(Ptr<NetDevice> incomingPort,
 bool
 P4SwitchNetDevice::SendOnBridgePort(uint32_t port, Ptr<Packet> frame)
 {
+    // A device whose link is down cannot send (ns-3.49's CsmaNetDevice asserts
+    // in SendFrom() once its channel has detached it): drop the frame, and the
+    // core frees the port as for any frame the device does not take
+    if (!m_bridgePorts[port]->IsLinkUp())
+    {
+        NS_LOG_WARN("SendOnBridgePort: the link of port " << port << " is down, dropping");
+        m_macTxDropTrace(frame);
+        return false;
+    }
     // The port device adds its own header, so hand it the frame's addresses
     // and EtherType without the Ethernet header. Every frame here has one:
     // SendNs3Packet() drops shorter frames, and Send() adds the header.

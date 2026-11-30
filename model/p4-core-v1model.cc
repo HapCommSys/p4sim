@@ -518,6 +518,7 @@ void
 P4CoreV1model::EgressDone(uint32_t port)
 {
     CheckPendingSwap(); // the egress dropped the packet, or it left for ingress
+    NoteEgressDrop(port);
     if (egress_buffer.size(port) > 0)
     {
         ScheduleEgressIfNeeded(port);
@@ -1161,6 +1162,7 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
         NS_LOG_DEBUG("Dropping packet at the end of egress (VOQ path)");
         // Dropped by the egress pipeline: no wire time, free the port immediately
         // and account for the frame as dropped rather than transmitted.
+        NoteEgressDrop(outPort);
         ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
         return;
     }
@@ -1191,6 +1193,7 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
         }
         // Recirculated, not transmitted: free the port immediately and account
         // for the frame as recirculated (it is sent for real on a later pass).
+        NoteEgressDrop(outPort);
         ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::RECIRCULATED);
         return;
     }

@@ -97,7 +97,8 @@ How P4sim gets the inputs, and where the paper leaves a choice:
   1 ns at 10G).
 - **Parse states** come from BMv2's pipeline events (`EventObserverRegistry`):
   the headers that the ingress parser extracted, grouped into the states of the
-  program (consecutive headers of one state are one visit). The first state is
+  program (consecutive headers of one state are one visit, also in header stacks
+  and header union stacks). The first state is
   in the baseline b ("the influence of extracting the Ethernet header is
   considered to be our baseline"). d counts once per state: the paper prints it
   without brackets, but its Table 9 and Fig. 6(b) define it per state, and only
@@ -197,7 +198,10 @@ installed it) is not learned and replaces no entry. `GetNEvictions()` and
 and the digests not learned.
 
 A program swap empties the tables: the learning table forgets its entries and
-learns them again from the next frames.
+learns them again from the next frames. So does the control plane (runtime API,
+runtime CLI, `P4Controller`): a learned entry it deletes, or all of them when it
+clears the table or resets the switch, no longer counts, and its key is learned
+again.
 
 The tofino-like profile learns through the control plane and gives no delay:
 no value for Tofino was found (the handoff spec cites Harkous et al. for
@@ -224,12 +228,21 @@ must be set.
 | `learning_path`, `control_plane_update_delay_ns` | `control_plane`, null | `data_plane` |
 | `fcs_check` | true (assumed, not verified) | false |
 
-A profile can be any JSON file with these fields. `queue_capacity` above 0
+A profile can be any JSON file with these fields. The fields that count (bytes,
+entries, whole nanoseconds) take whole numbers from 0 to 4294967295; a value
+outside that range, a fraction or a missing field ends the simulation with a
+message that names the field. `queue_capacity` above 0
 sets the size of each output queue, as `QueueBufferSize` does; 0 means no
 queue: a frame for a busy port is dropped there (the guard above). The
 pipeline core has no output queues, so a `queue_capacity` above 0 changes
 nothing there, as `QueueBufferSize` does not; 0 drops a frame for a busy port
-there too. A port is busy for the bytes its link or device puts on the wire
+there too. The switch decides when the frame reaches the output queues (the
+frames before it on the port have passed the egress by then), and the port is
+busy for the frame as the egress sends it: a header that the egress adds or
+removes counts, and a frame that the egress drops or recirculates leaves the
+port free. A frame that the port's device refuses keeps the port booked for
+its size before the egress. A port is busy for the bytes its link or device
+puts on the wire
 (`P4SwitchNetDevice::GetPortWireBytes()`): the `Framing` of a switched-Ethernet
 link or of the P4 point-to-point device; on a CSMA device the frame padded to
 60 bytes (with an 8-byte LLC/SNAP header in LLC mode) and its FCS, without a
@@ -257,10 +270,11 @@ The suite `p4-latency`:
   (as is a fixed latency), the features of a packet from BMv2's events, the
   order of the packets, the first and last bit of a frame, `queue_capacity`
   (also 0 on a CSMA bridge port, with and without a channel delay, on v1model
-  and the pipeline core), the bytes
+  and the pipeline core, and 0 with an egress that changes the frame's size or
+  drops it), the bytes
   that each kind of port puts on the wire, and the learning tables (capacity
   from the profile or the P4 table, eviction, keys not learned, aging, both
-  paths, a program swap).
+  paths, a program swap, entries the control plane removes).
 
 ## Known gaps
 

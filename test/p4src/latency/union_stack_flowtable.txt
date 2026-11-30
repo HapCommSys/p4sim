@@ -1,0 +1,2 @@
+# union_stack_v1model.p4: frames for 00:00:00:00:00:0b go to port 1
+table_add MyIngress.t MyIngress.to_port 00:00:00:00:00:0b => 1
