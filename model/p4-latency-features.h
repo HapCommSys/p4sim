@@ -41,7 +41,9 @@ class P4LatencyFeatures
     {
         std::string parser;                ///< the parser it belongs to
         std::string name;                  ///< its name
-        std::vector<std::string> extracts; ///< headers or header stacks, in order
+        /// headers or header stacks, in order; for a header union stack,
+        /// "stack.member"
+        std::vector<std::string> extracts;
     };
 
     /**
@@ -109,7 +111,8 @@ class P4LatencyFeatures
                                                       std::vector<std::string>* unknown) const;
 
   private:
-    /// \return the name of the header or header stack that \p headerId belongs to
+    /// \return the name of the header or header stack that \p headerId belongs
+    /// to (for a header union stack, "stack.member")
     std::string ExtractTarget(int headerId) const;
 
     std::map<int, std::string> m_headerNames;  ///< header ID to name

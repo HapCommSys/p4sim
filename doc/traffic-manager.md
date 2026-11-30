@@ -68,8 +68,9 @@ frame and serve the next one of that port:
 
 - `TRANSMITTED`: the frame is on the wire (`totalTransmitted`,
   `perPriorityTransmitted`, `perPortTxBytes`).
-- `DROPPED`: the egress pipeline dropped it, or the port could not send it
-  (`totalDropped`, `dropsByReason[EGRESS_POST_DEQUEUE_DROP]`).
+- `DROPPED`: the egress pipeline dropped it, or the port could not send it,
+  e.g. a bridge port whose device's link is down (`totalDropped`,
+  `dropsByReason[EGRESS_POST_DEQUEUE_DROP]`).
 - `RECIRCULATED`: the frame went back to the ingress (`totalRecirculated`); it
   is counted when it is sent on a later pass.
 

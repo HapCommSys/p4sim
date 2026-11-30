@@ -84,6 +84,33 @@ P4LatencyFeatures::Load(const std::string& jsonText, std::string* error)
             m_headerStacks[id.asInt()] = stack["name"].asString();
         }
     }
+    // Header union stacks: the k-th header of each union is member k of its
+    // type; an extract into the stack names the stack and the member
+    std::map<std::string, std::vector<std::string>> unionMembers;
+    for (const Json::Value& type : root["header_union_types"])
+    {
+        for (const Json::Value& member : type["headers"])
+        {
+            unionMembers[type["name"].asString()].push_back(member[0].asString());
+        }
+    }
+    std::map<int, Json::Value> unionHeaders;
+    for (const Json::Value& headerUnion : root["header_unions"])
+    {
+        unionHeaders[headerUnion["id"].asInt()] = headerUnion["header_ids"];
+    }
+    for (const Json::Value& stack : root["header_union_stacks"])
+    {
+        const std::vector<std::string>& members = unionMembers[stack["union_type"].asString()];
+        for (const Json::Value& unionId : stack["header_union_ids"])
+        {
+            const Json::Value& ids = unionHeaders[unionId.asInt()];
+            for (Json::ArrayIndex k = 0; k < ids.size() && k < members.size(); k++)
+            {
+                m_headerStacks[ids[k].asInt()] = stack["name"].asString() + "." + members[k];
+            }
+        }
+    }
     // Parse states: the headers (or stacks, for extracting the next element) they extract
     for (const Json::Value& parser : root["parsers"])
     {
@@ -97,7 +124,11 @@ P4LatencyFeatures::Load(const std::string& jsonText, std::string* error)
                 std::string kind = op["op"].asString();
                 if ((kind == "extract" || kind == "extract_VL") && !op["parameters"].empty())
                 {
-                    s.extracts.push_back(op["parameters"][0]["value"].asString());
+                    // A header or a stack; a union stack and its member: [stack, member]
+                    const Json::Value& target = op["parameters"][0]["value"];
+                    s.extracts.push_back(target.isArray() && target.size() == 2
+                                             ? target[0].asString() + "." + target[1].asString()
+                                             : target.asString());
                 }
             }
             m_parseStates.push_back(s);

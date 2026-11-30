@@ -165,6 +165,77 @@ class SyncDropDevice : public SimpleNetDevice
     TracedCallback<Ptr<const Packet>> m_phyTxDropTrace; ///< PhyTxDrop
 };
 
+/**
+ * A SimpleNetDevice whose link can be down, and that reports the end of each
+ * frame it sends (PhyTxEnd). ns-3.49's CSMA device asserts when it gets a
+ * frame while its link is down; this one counts such frames.
+ */
+class LinkDownDevice : public SimpleNetDevice
+{
+  public:
+    /// \return the TypeId
+    static TypeId GetTypeId()
+    {
+        static TypeId tid =
+            TypeId("ns3::P4BridgePortTestLinkDownDevice")
+                .SetParent<SimpleNetDevice>()
+                .SetGroupName("P4sim")
+                .AddConstructor<LinkDownDevice>()
+                .AddTraceSource("PhyTxEnd",
+                                "The device has sent a frame",
+                                MakeTraceSourceAccessor(&LinkDownDevice::m_phyTxEndTrace),
+                                "ns3::Packet::TracedCallback");
+        return tid;
+    }
+
+    /// \param up whether the link is up
+    void SetLinkUp(bool up)
+    {
+        m_linkUp = up;
+    }
+
+    bool IsLinkUp() const override
+    {
+        return m_linkUp;
+    }
+
+    /// \return the frames the device got while its link was down
+    uint32_t GetNFramesWhileDown() const
+    {
+        return m_framesWhileDown;
+    }
+
+    bool SendFrom(Ptr<Packet> packet,
+                  const Address& source,
+                  const Address& dest,
+                  uint16_t protocolNumber) override
+    {
+        if (!m_linkUp)
+        {
+            m_framesWhileDown++;
+            return false;
+        }
+        if (!SimpleNetDevice::SendFrom(packet, source, dest, protocolNumber))
+        {
+            return false;
+        }
+        // Without a data rate the frame takes no time
+        Simulator::ScheduleNow(&LinkDownDevice::TxEnd, this, packet);
+        return true;
+    }
+
+  private:
+    /// Fires PhyTxEnd for \p packet
+    void TxEnd(Ptr<const Packet> packet)
+    {
+        m_phyTxEndTrace(packet);
+    }
+
+    bool m_linkUp{true};                               ///< see SetLinkUp()
+    uint32_t m_framesWhileDown{0};                     ///< see GetNFramesWhileDown()
+    TracedCallback<Ptr<const Packet>> m_phyTxEndTrace; ///< PhyTxEnd
+};
+
 } // namespace
 
 /// See the file comment
@@ -504,6 +575,191 @@ BridgePortSyncDropTestCase::DoRun()
 }
 
 /**
+ * A bridge port whose device's link is down (a LinkDownDevice). Host 0 sends 3
+ * frames to host 1 while the link is down: the switch drops them (MacTxDrop)
+ * without handing them to the device, and the port stays free, so host 1 gets
+ * the 3 frames that host 0 sends after the link is up again.
+ */
+class BridgePortLinkDownTestCase : public TestCase
+{
+  public:
+    /// \param voq EnableVoqFabric (v1model)
+    explicit BridgePortLinkDownTestCase(bool voq)
+        : TestCase(std::string(voq ? "v1model, VOQ fabric" : "v1model") +
+                   ": a bridge port whose link is down drops its frames and stays free"),
+          m_voq(voq)
+    {
+    }
+
+  private:
+    void DoRun() override;
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    /// Counts a frame that host 1 receives
+    bool Receive(Ptr<NetDevice>, Ptr<const Packet>, uint16_t, const Address&)
+    {
+        m_received++;
+        return true;
+    }
+
+    /// Host 0 sends one frame to host 1
+    void Send()
+    {
+        m_host0->Send(Create<Packet>(PAYLOAD), Mac48Address("00:00:00:00:00:01"), 0x88b5);
+    }
+
+    bool m_voq; ///< EnableVoqFabric
+    Ptr<SwitchedEthernetHostDevice> m_host0;
+    uint32_t m_received{0}; ///< frames host 1 received
+};
+
+void
+BridgePortLinkDownTestCase::DoRun()
+{
+    SetDataDir(NS_TEST_SOURCEDIR);
+    Ptr<Node> switchNode = CreateObject<Node>();
+    Ptr<Node> node0 = CreateObject<Node>();
+    Ptr<Node> node1 = CreateObject<Node>();
+
+    Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+    sw->SetAttribute(
+        "JsonPath",
+        StringValue(CreateDataDirFilename("p4src/egress_ports/egress_ports_v1model.json")));
+    sw->SetAttribute("FlowTablePath", StringValue(""));
+    sw->SetAttribute("EnableVoqFabric", BooleanValue(m_voq));
+    switchNode->AddDevice(sw);
+
+    Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+    channel->SetAttribute("DataRate", DataRateValue(DataRate("10Gbps")));
+    sw->Attach(channel);
+    m_host0 = CreateObject<SwitchedEthernetHostDevice>();
+    m_host0->SetAddress(Mac48Address("00:00:00:00:00:10"));
+    node0->AddDevice(m_host0);
+    m_host0->Attach(channel);
+
+    Ptr<SimpleChannel> simple = CreateObject<SimpleChannel>();
+    Ptr<LinkDownDevice> port = CreateObject<LinkDownDevice>();
+    Ptr<SimpleNetDevice> host1 = CreateObject<SimpleNetDevice>();
+    port->SetAddress(Mac48Address("00:00:00:00:00:20"));
+    host1->SetAddress(Mac48Address("00:00:00:00:00:01"));
+    port->SetChannel(simple);
+    host1->SetChannel(simple);
+    switchNode->AddDevice(port);
+    node1->AddDevice(host1);
+    sw->AddBridgePort(port);
+    host1->SetReceiveCallback(MakeCallback(&BridgePortLinkDownTestCase::Receive, this));
+    uint32_t dropped = 0;
+    sw->TraceConnectWithoutContext("MacTxDrop", MakeBoundCallback(&CountFrame, &dropped));
+    sw->Initialize();
+
+    port->SetLinkUp(false);
+    for (uint32_t k = 0; k < 3; k++)
+    {
+        Simulator::Schedule(MicroSeconds(1 + k), &BridgePortLinkDownTestCase::Send, this);
+    }
+    Simulator::Schedule(MicroSeconds(50), &LinkDownDevice::SetLinkUp, port, true);
+    for (uint32_t k = 0; k < 3; k++)
+    {
+        Simulator::Schedule(MicroSeconds(100 + k), &BridgePortLinkDownTestCase::Send, this);
+    }
+    Simulator::Stop(MilliSeconds(10));
+    Simulator::Run();
+
+    NS_TEST_EXPECT_MSG_EQ(port->GetNFramesWhileDown(), 0, "Frames the device got while down");
+    NS_TEST_EXPECT_MSG_EQ(dropped, 3, "Frames the switch dropped (MacTxDrop)");
+    NS_TEST_EXPECT_MSG_EQ(m_received, 3, "Frames host 1 got after the link came up");
+    if (m_voq)
+    {
+        // The traffic manager took account of all 6 frames
+        auto core = dynamic_cast<P4CoreV1model*>(sw->GetCore());
+        NS_TEST_ASSERT_MSG_EQ((core && core->GetTrafficManager()), true, "No traffic manager");
+        const P4TrafficManager::TmStats& stats = core->GetTrafficManager()->GetStats();
+        NS_TEST_EXPECT_MSG_EQ(stats.totalTransmitted, 3, "Frames the traffic manager sent");
+        NS_TEST_EXPECT_MSG_EQ(stats.totalDropped, 3, "Frames the traffic manager dropped");
+    }
+}
+
+/**
+ * A CSMA bridge port whose device the channel has detached (on ns-3.49 its
+ * link is then down, and CsmaNetDevice::SendFrom() asserts; ns-3.39 keeps the
+ * link up and the device drops the frame, PhyTxDrop). Host 0 sends 3 frames to
+ * host 1: none arrives, and each is dropped by the switch or by the device.
+ */
+class BridgePortCsmaDetachedTestCase : public TestCase
+{
+  public:
+    BridgePortCsmaDetachedTestCase()
+        : TestCase("v1model: a CSMA bridge port whose device is detached from its channel")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<Node> node0 = CreateObject<Node>();
+        Ptr<Node> node1 = CreateObject<Node>();
+
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute(
+            "JsonPath",
+            StringValue(CreateDataDirFilename("p4src/egress_ports/egress_ports_v1model.json")));
+        sw->SetAttribute("FlowTablePath", StringValue(""));
+        switchNode->AddDevice(sw);
+
+        Ptr<SwitchedEthernetChannel> channel = CreateObject<SwitchedEthernetChannel>();
+        channel->SetAttribute("DataRate", DataRateValue(DataRate("10Gbps")));
+        sw->Attach(channel);
+        Ptr<SwitchedEthernetHostDevice> host0 = CreateObject<SwitchedEthernetHostDevice>();
+        host0->SetAddress(Mac48Address("00:00:00:00:00:10"));
+        node0->AddDevice(host0);
+        host0->Attach(channel);
+
+        CsmaHelper csma;
+        csma.SetChannelAttribute("DataRate", StringValue("100Mbps"));
+        NetDeviceContainer devices = csma.Install(NodeContainer(switchNode, node1));
+        Ptr<CsmaNetDevice> port = DynamicCast<CsmaNetDevice>(devices.Get(0));
+        devices.Get(1)->SetAddress(Mac48Address("00:00:00:00:00:01"));
+        sw->AddBridgePort(port);
+        uint32_t received = 0;
+        uint32_t switchDrops = 0;
+        uint32_t deviceDrops = 0;
+        devices.Get(1)->TraceConnectWithoutContext("MacRx",
+                                                   MakeBoundCallback(&CountFrame, &received));
+        sw->TraceConnectWithoutContext("MacTxDrop", MakeBoundCallback(&CountFrame, &switchDrops));
+        port->TraceConnectWithoutContext("PhyTxDrop", MakeBoundCallback(&CountFrame, &deviceDrops));
+        sw->Initialize();
+        DynamicCast<CsmaChannel>(port->GetChannel())->Detach(port);
+
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            Simulator::Schedule(MicroSeconds(1 + k), [host0]() {
+                host0->Send(Create<Packet>(PAYLOAD), Mac48Address("00:00:00:00:00:01"), 0x88b5);
+            });
+        }
+        Simulator::Stop(MilliSeconds(10));
+        Simulator::Run();
+
+        NS_TEST_EXPECT_MSG_EQ(received, 0, "Frames host 1 got over the detached link");
+        NS_TEST_EXPECT_MSG_EQ(switchDrops + deviceDrops, 3, "Frames dropped");
+        if (!port->IsLinkUp())
+        {
+            NS_TEST_EXPECT_MSG_EQ(switchDrops, 3, "Frames the switch dropped (link down)");
+        }
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/**
  * A bridge port whose device does not report the end of a transmission
  * (SimpleNetDevice has no PhyTxEnd trace). Host 0 sends 5 frames, 1 us apart,
  * to the host behind such a port, and all 5 must arrive. Without a data rate,
@@ -741,6 +997,9 @@ static class P4BridgePortTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortSyncDropTestCase(false), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortSyncDropTestCase(true), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortLinkDownTestCase(false), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortLinkDownTestCase(true), P4SIM_TEST_QUICK);
+        AddTestCase(new BridgePortCsmaDetachedTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new BridgePortRefusedTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4BridgePortTestSuite;

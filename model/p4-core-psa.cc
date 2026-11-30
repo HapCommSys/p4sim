@@ -409,6 +409,7 @@ void
 P4CorePsa::EgressDone(uint32_t port)
 {
     CheckPendingSwap(); // the egress dropped the packet, or it left for ingress
+    NoteEgressDrop(port);
     if (egress_buffer.size(port) > 0)
     {
         ScheduleEgressIfNeeded(port);

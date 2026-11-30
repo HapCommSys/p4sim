@@ -526,6 +526,44 @@ P4SwitchCore::swap_configs()
     return bm::RuntimeInterface::SUCCESS;
 }
 
+bm::MatchErrorCode
+P4SwitchCore::mt_delete_entry(bm::cxt_id_t cxt_id,
+                              const std::string& table_name,
+                              bm::entry_handle_t handle)
+{
+    bm::MatchErrorCode rc = bm::SwitchWContexts::mt_delete_entry(cxt_id, table_name, handle);
+    if (rc == bm::MatchErrorCode::SUCCESS && cxt_id == 0 && m_learningTable)
+    {
+        m_learningTable->OnEntryDeleted(table_name, handle);
+    }
+    return rc;
+}
+
+bm::MatchErrorCode
+P4SwitchCore::mt_clear_entries(bm::cxt_id_t cxt_id,
+                               const std::string& table_name,
+                               bool reset_default_entry)
+{
+    bm::MatchErrorCode rc =
+        bm::SwitchWContexts::mt_clear_entries(cxt_id, table_name, reset_default_entry);
+    if (rc == bm::MatchErrorCode::SUCCESS && cxt_id == 0 && m_learningTable)
+    {
+        m_learningTable->OnTableCleared(table_name);
+    }
+    return rc;
+}
+
+bm::RuntimeInterface::ErrorCode
+P4SwitchCore::reset_state()
+{
+    bm::RuntimeInterface::ErrorCode rc = bm::SwitchWContexts::reset_state();
+    if (m_learningTable)
+    {
+        m_learningTable->Forget(); // BMv2 emptied every table
+    }
+    return rc;
+}
+
 // The counter and meter calls of the runtime API, as in BMv2's psa_switch: a
 // name of a Counter or Meter extern reaches the extern; any other name goes
 // to BMv2's counter and meter arrays. The extern is looked up in its own
@@ -1028,6 +1066,19 @@ P4SwitchCore::ProfileLatency(uint32_t inPort,
     return {Time::FromDouble(beforeNs, Time::NS), Time::FromDouble(inNs, Time::NS)};
 }
 
+Time
+P4SwitchCore::GetEgressWireTime(uint32_t port, uint32_t frameBytes) const
+{
+    DataRate rate = m_switchNetDevice->GetPortDataRate(port);
+    if (rate.GetBitRate() == 0)
+    {
+        return Time(0);
+    }
+    // The frame occupies the port from its first to its last bit on the wire,
+    // with what the port's link or device puts around it
+    return rate.CalculateBytesTxTime(m_switchNetDevice->GetPortWireBytes(port, frameBytes));
+}
+
 bool
 P4SwitchCore::ReserveEgress(uint32_t port, Time start, uint32_t frameBytes)
 {
@@ -1037,22 +1088,59 @@ P4SwitchCore::ReserveEgress(uint32_t port, Time start, uint32_t frameBytes)
     {
         return true; // not a port of this switch: the device drops the frame
     }
-    // The frame occupies the port from its first to its last bit on the wire,
-    // with what the port's link or device puts around it
-    uint32_t wireBytes = m_switchNetDevice->GetPortWireBytes(port, frameBytes);
-    // ...and then needs to be idle for the guard time, at least the gap, and
-    // at least as long as its channel stays busy with the frame (CSMA)
+    // After its previous frame, the port needs to be idle for the guard time,
+    // at least the gap, and at least as long as its channel stays busy with
+    // that frame (CSMA)
     Time idle = std::max({profile.egressGuard,
                           rate.CalculateBytesTxTime(profile.ipgBytes),
                           m_switchNetDevice->GetPortChannelHold(port)});
     auto previous = m_egressFrameEnd.find(port);
-    if (previous != m_egressFrameEnd.end() && start < previous->second + idle)
+    const bool hadFrame = previous != m_egressFrameEnd.end();
+    if (hadFrame && start < previous->second + idle)
     {
         m_egressBusyDrops++;
         return false;
     }
-    m_egressFrameEnd[port] = start + rate.CalculateBytesTxTime(wireBytes);
+    m_egressBookings[port] = {start, hadFrame, hadFrame ? previous->second : Time(0)};
+    m_egressFrameEnd[port] = start + GetEgressWireTime(port, frameBytes);
     return true;
+}
+
+void
+P4SwitchCore::NoteDeparture(uint32_t port, uint32_t frameBytes)
+{
+    if (!m_targetProfile || m_targetProfile->queueCapacity != 0 ||
+        m_switchNetDevice->GetPortDataRate(port).GetBitRate() == 0)
+    {
+        return;
+    }
+    // The frame on the wire sets when the port is free again, whatever size it
+    // had when the port was booked: the egress may have added or removed headers
+    m_egressFrameEnd[port] = Simulator::Now() + GetEgressWireTime(port, frameBytes);
+    m_egressBookings.erase(port);
+}
+
+void
+P4SwitchCore::NoteEgressDrop(uint32_t port)
+{
+    // The egress runs on a packet when it reaches the egress queues, where its
+    // port was booked; a packet that waited there (its port was busy in the
+    // device for longer than booked) may not be the one booked last, and keeps
+    // the booking
+    auto booking = m_egressBookings.find(port);
+    if (booking == m_egressBookings.end() || booking->second.start != Simulator::Now())
+    {
+        return;
+    }
+    if (booking->second.hadFrame)
+    {
+        m_egressFrameEnd[port] = booking->second.endBefore;
+    }
+    else
+    {
+        m_egressFrameEnd.erase(port);
+    }
+    m_egressBookings.erase(booking);
 }
 
 void
@@ -1084,7 +1172,7 @@ P4SwitchCore::PortCanTakePacket(uint32_t port, bool transmitterFree) const
 void
 P4SwitchCore::Enqueue(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet)
 {
-    CheckPendingSwap(); // a full egress queue drops the packet
+    CheckPendingSwap(); // a full egress queue, or a busy port without one, drops the packet
     Time now = Simulator::Now();
     // The packet of an ingress pass leaves at the time the target profile
     // gives it (IngressPass); other packets PipelineDelay later
@@ -1094,24 +1182,16 @@ P4SwitchCore::Enqueue(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet
     {
         leaves = std::max(leaves, m_pipelinePackets.back().leaves);
     }
-    // A port without a queue takes the frame only if it is free when the frame
-    // would start on it
-    if (m_targetProfile && m_targetProfile->queueCapacity == 0 &&
-        !ReserveEgress(egress_port,
-                       leaves,
-                       m_passReleaseSet ? m_passBytes
-                                        : static_cast<uint32_t>(packet->get_data_size())))
-    {
-        NS_LOG_DEBUG("Switch " << m_p4SwitchId << ": egress port " << egress_port
-                               << " busy, frame dropped");
-        return;
-    }
+    // Its frame size as far as known before the egress: the frame received,
+    // for the packet of an ingress pass
+    const uint32_t frameBytes =
+        m_passReleaseSet ? m_passBytes : static_cast<uint32_t>(packet->get_data_size());
     if (leaves == now && m_pipelinePackets.empty())
     {
-        EnqueueNow(egress_port, std::move(packet));
+        LeavePipeline(egress_port, frameBytes, std::move(packet));
         return;
     }
-    m_pipelinePackets.push_back({leaves, egress_port, std::move(packet)});
+    m_pipelinePackets.push_back({leaves, egress_port, frameBytes, std::move(packet)});
     if (!P4simIsPending(m_pipelineEvent))
     {
         m_pipelineEvent = Simulator::Schedule(m_pipelinePackets.front().leaves - now,
@@ -1129,7 +1209,7 @@ P4SwitchCore::ReleaseFromPipeline()
     {
         PipelinePacket next = std::move(m_pipelinePackets.front());
         m_pipelinePackets.pop_front();
-        EnqueueNow(next.egressPort, std::move(next.packet));
+        LeavePipeline(next.egressPort, next.frameBytes, std::move(next.packet));
     }
     // EnqueueNow() may have scheduled this again, for a new packet (an egress
     // clone): replace that event with one for the oldest packet.
@@ -1140,6 +1220,25 @@ P4SwitchCore::ReleaseFromPipeline()
                                               &P4SwitchCore::ReleaseFromPipeline,
                                               this);
     }
+}
+
+void
+P4SwitchCore::LeavePipeline(uint32_t egress_port,
+                            uint32_t frameBytes,
+                            std::unique_ptr<bm::Packet>&& packet)
+{
+    // A port without a queue takes the frame only if it is free now, when the
+    // frame would start on it. This is decided now, not when the packet
+    // entered the pipeline: the frames before it on that port have passed the
+    // egress by now, and they keep the port busy for their size after it.
+    if (m_targetProfile && m_targetProfile->queueCapacity == 0 &&
+        !ReserveEgress(egress_port, Simulator::Now(), frameBytes))
+    {
+        NS_LOG_DEBUG("Switch " << m_p4SwitchId << ": egress port " << egress_port
+                               << " busy, frame dropped");
+        return;
+    }
+    EnqueueNow(egress_port, std::move(packet));
 }
 
 void

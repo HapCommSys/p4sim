@@ -85,10 +85,28 @@ class P4LearningTable
 
     /**
      * \brief Forget the learned entries, without removing them from BMv2: the
-     * switch swapped its P4 program, whose tables start empty. Digests on
-     * their way (control-plane path) are still installed, in the new table.
+     * switch swapped its P4 program, whose tables start empty, or the control
+     * plane reset the switch. Digests on their way (control-plane path) are
+     * still installed, in the new table.
      */
     void Forget();
+
+    /**
+     * \brief The control plane deleted an entry of a table
+     * (P4SwitchCore::mt_delete_entry()): if it is a learned one, forget it, so
+     * that it no longer counts and its key is learned again
+     * \param table the table
+     * \param handle the entry's handle in the BMv2 table
+     */
+    void OnEntryDeleted(const std::string& table, bm::entry_handle_t handle);
+
+    /**
+     * \brief The control plane removed all entries of a table
+     * (P4SwitchCore::mt_clear_entries()): if it is this table, forget the
+     * learned entries
+     * \param table the table
+     */
+    void OnTableCleared(const std::string& table);
 
     P4LearningTable(const P4LearningTable&) = delete;
     P4LearningTable& operator=(const P4LearningTable&) = delete;
