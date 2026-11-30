@@ -166,6 +166,22 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# Least attained service: short TCP flows pass long ones; FIFO, SP-PIFO, AIFO and
+# PIFO side by side
+build_lib_example(
+  NAME p4-pifo-las
+  SOURCE_FILES p4-pifo-las.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
+# Earliest deadline first: three traffic classes with deadlines; FIFO, SP-PIFO,
+# AIFO and PIFO side by side
+build_lib_example(
+  NAME p4-pifo-edf
+  SOURCE_FILES p4-pifo-edf.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # What makes up the one-way delay through a P4 switch
 build_lib_example(
   NAME p4-latency

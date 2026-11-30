@@ -166,10 +166,27 @@ p4.SetDeviceAttribute("QueueScheduler",
 - `TransferBufferSize` works as with the priority queues.
 
 [`p4-pifo-stfq`](examples.md) computes the ranks of start-time fair queueing in
-the ingress and shares a port by weights.
+the ingress and shares a port by weights. [`p4-pifo-las`](examples.md) (least
+attained service: short TCP flows pass long ones) and
+[`p4-pifo-edf`](examples.md) (earliest deadline first) compare the PIFO with two
+ways to serve the same ranks on a switch without PIFOs, side by side:
+
+- SP-PIFO [2] (`examples/p4src/pifo_approx/sp_pifo.p4`) maps the ranks to the
+  eight priority queues of `ns3::P4StrictPriorityScheduler`, with a bound per
+  queue that follows the ranks.
+- AIFO [3] (`examples/p4src/pifo_approx/aifo.p4`) keeps one FIFO and drops, in the
+  ingress, the packets whose rank is large among the last 16 while the queue fills;
+  the egress tells the ingress the queue's length.
+
+Both are P4 controls that a program applies after it has computed the rank and
+the egress port; `las.p4` and `edf.p4` include them.
 
 [1] A. Sivaraman et al., "Programmable Packet Scheduling at Line Rate", ACM
 SIGCOMM 2016.
+[2] R. Alcoz, A. Dietmüller, L. Vanbever, "SP-PIFO: Approximating Push-In
+First-Out Behaviors using Strict-Priority Queues", USENIX NSDI 2020.
+[3] Z. Yu et al., "Programmable Packet Scheduling with a Single Queue", ACM
+SIGCOMM 2021.
 
 ## Time and random numbers in the P4 program
 

@@ -160,7 +160,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 
 ## Examples
 
-[doc/examples.md](doc/examples.md) describes all 36 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
+[doc/examples.md](doc/examples.md) describes all 38 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
 
 | Example | Description |
 |---|---|
@@ -181,6 +181,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | `p4-latency` | What makes up the one-way delay through a P4 switch |
 | `p4-codel`, `p4-red` | Active queue management in the egress, as programmable switches do it: CoDel, and RED with ECN |
 | `p4-pifo-stfq` | Programmable scheduling: the P4 program computes the ranks of weighted fair queueing (STFQ), and a PIFO per port serves them |
+| `p4-pifo-las`, `p4-pifo-edf` | Ranks for short flows first (LAS) and for deadlines (EDF): a PIFO side by side with SP-PIFO and AIFO, which serve the same ranks on a switch without PIFOs |
 | `p4-voq-fabric-throughput` | Throughput of the VOQ + fabric traffic manager |
 
 The [paper](https://dl.acm.org/doi/10.1145/3747204.3747210) evaluates P4sim with tunnelling (a custom header) and load balancing over several paths.

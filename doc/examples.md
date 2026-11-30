@@ -52,6 +52,8 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-codel` | CoDel in the egress, as a programmable switch runs it [12]: two TCP flows through a 100 Mbps port with a queue of 1000 packets; CoDel keeps the time in the queue below its 5 ms target instead of about 99 ms, at the same goodput. `--aqm=none` turns it off; `--model=ns3` runs an ns-3 router with `CoDelQueueDisc` instead, as a baseline | v1model | switched Ethernet | `codel` |
 | `p4-red` | RED with ECN in the egress: a moving average of the queue depth decides which packets to mark (ECN-capable TCP) or, with `--ecn=0`, to drop; the queue stays short and the link busy | v1model | switched Ethernet | `red` |
 | `p4-pifo-stfq` | Programmable scheduling (`QueueScheduler` `ns3::P4PifoScheduler`) [13]: the ingress computes the ranks of start-time fair queueing [14], weights 1:1:2 from the flow table, and three UDP flows of 60 Mbps share a 100 Mbps port 25:25:50 %. `--scheduler=strict` serves one FIFO instead: about a third each | v1model | switched Ethernet | `stfq` |
+| `p4-pifo-las` | Least attained service [15]: the rank of a packet is the bytes its TCP flow sent before it, so short flows pass two long ones without the switch knowing flow sizes. Four switches side by side with the same flows: FIFO, SP-PIFO [16] and AIFO [17] (the same ranks on a switch without PIFOs) and the PIFO; it prints the flow completion times of the short flows | v1model | switched Ethernet | `las`, `pifo_approx` |
+| `p4-pifo-edf` | Earliest deadline first: the rank is the arrival time plus the deadline of the packet's class (1, 2 and 4 ms, from the flow table); three UDP flows keep a 100 Mbps port 94 % busy. FIFO, SP-PIFO, AIFO and PIFO side by side; the egress counts the packets that waited longer than their deadline | v1model | switched Ethernet | `edf`, `pifo_approx` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
@@ -93,6 +95,42 @@ more goodput. ns-3.49 gives 3.8 ms for the switch and 4.2 ms for the router.) Th
 goodput of `p4-red` depends on its random marks (`--RngRun`): its thresholds lie below
 the bandwidth-delay product of the flows, so the link idles when both slow down at
 once: 74 to 96 Mbps over eight seeds with ns-3.39.
+
+`p4-pifo-las` and `p4-pifo-edf` build their network four times in one simulation and
+give each the same traffic (`examples/pifo-example.h`); only the way the switch serves
+the ranks differs. SP-PIFO and AIFO are P4 controls in `examples/p4src/pifo_approx/`
+for a switch with the usual eight priority queues; the register `approximation` of the
+program switches them on. With ns-3.39 and the default arguments:
+
+| `p4-pifo-las` | Short flows: mean FCT | median | max | Long flows: goodput |
+|---|--:|--:|--:|--:|
+| FIFO | 52.5 ms | 50.5 ms | 87 ms | 85.1 Mbps |
+| SP-PIFO | 5.7 ms | 6.2 ms | 11 ms | 85.1 Mbps |
+| AIFO | 21.9 ms | 6.9 ms | 214 ms | 51.9 Mbps |
+| PIFO | 5.7 ms | 6.2 ms | 11 ms | 85.2 Mbps |
+
+SP-PIFO comes close to the PIFO. AIFO keeps the queue short but only drops: LAS ranks
+grow over the life of a flow, so a long flow's own earlier packets have the smaller
+ranks, and AIFO drops it, its retransmissions too, whenever the queue holds more than
+an eighth of its capacity. Each lost retransmission costs TCP a timeout of 200 ms,
+which shows in the long flows' goodput and in the slowest short flows. Over eight
+seeds (`--seconds=1`), the PIFO's mean FCT is 7 to 17 times below the FIFO's,
+SP-PIFO's at most 1.2 times the PIFO's, and AIFO's long flows get 19 to 74 Mbps.
+ns-3.49's TCP loses more behind the FIFO (mean FCT 53 to 138 ms, against 46 to 84 ms)
+and less with AIFO (long flows 52 to 86 Mbps); the PIFO and SP-PIFO give nearly the
+same times as with ns-3.39.
+
+| `p4-pifo-edf`: missed deadlines | class 0 (1 ms) | class 1 (2 ms) | class 2 (4 ms) |
+|---|--:|--:|--:|
+| FIFO | 23.3 % | 7.7 % | 0 % |
+| SP-PIFO | 0 % | 0 % | 7.5 % |
+| AIFO | 12.6 % | 0 % | 1.2 % (dropped) |
+| PIFO | 0.6 % | 1.0 % | 0.7 % |
+
+SP-PIFO's bounds settle into one class per priority, which is strict priority: the
+class with the loosest deadline pays for it. EDF spreads its few misses over the
+classes. Over twelve seeds, the class that missed most missed for 0 to 7.9 % of its
+packets with the PIFO and 14 to 26 % with the FIFO; ns-3.49 gives the same numbers.
 
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).
@@ -136,3 +174,8 @@ in `examples/CMakeLists.txt`, and a line in `test/examples-to-run.py`.
 14. P. Goyal, H. M. Vin, H. Cheng: Start-Time Fair Queueing: A Scheduling Algorithm for
     Integrated Services Packet Switching Networks. IEEE/ACM Transactions on Networking,
     1997
+15. I. A. Rai, G. Urvoy-Keller, E. W. Biersack: Analysis of LAS Scheduling for Job Size
+    Distributions with High Variance. ACM SIGMETRICS 2003
+16. R. Alcoz, A. Dietmüller, L. Vanbever: SP-PIFO: Approximating Push-In First-Out
+    Behaviors using Strict-Priority Queues. USENIX NSDI 2020
+17. Z. Yu et al.: Programmable Packet Scheduling with a Single Queue. ACM SIGCOMM 2021
