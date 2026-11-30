@@ -131,13 +131,25 @@ simple_switch --version
 ```
 
 This BMv2 is built without P4sim's patch for its log macros
-([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)):
-P4sim works with it, but runs slower ([performance.md](performance.md#build-options)).
-To add it once P4sim is cloned (step 3), run
-`git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-log-level-check.patch` in
-BMv2's source folder, build and install BMv2 again
-(`make -j$(nproc) && sudo make install && sudo ldconfig`), and run `./ns3 build`
-in `~/workdir/ns3.39`.
+([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)) and
+without optimisation (`-O0`): P4sim works with it, but runs slower
+([performance.md](performance.md#build-options)). To rebuild it with both, once
+P4sim is cloned (step 3), use the options of the tutorials' script
+(`install-p4dev-v8.sh`) without its `CXXFLAGS`:
+
+```bash
+cd ~/src/behavioral-model
+git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-log-level-check.patch
+./configure --with-pi --with-thrift --with-python_prefix=$HOME/src/p4dev-python-venv
+make
+sudo make install-strip
+sudo ldconfig
+sudo chown -R $(id -un):$(id -gn) ~/src/p4dev-python-venv/lib/python*/site-packages
+cd ~/workdir/ns3.39 && ./ns3 build
+```
+
+The `chown` gives the files that `make install-strip` writes into the Python
+environment back to you, as the tutorials' script does.
 
 ### 3. ns-3.39 and P4sim
 

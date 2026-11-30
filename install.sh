@@ -212,7 +212,8 @@ bmv2_note() {
     else
         step "bmv2: using the BMv2 in /usr/local: $(/usr/local/bin/simple_switch --version)"
         echo "(BMV2_REBUILD=1 replaces it with BMv2 $BMV2_VERSION)"
-        if ! grep -qs '^#define BM_LOG_DEBUG_ON' /usr/local/include/bm/config.h; then
+        if [ -e /usr/local/include/bm/config.h ] &&
+            ! grep -qs '^#define BM_LOG_DEBUG_ON' /usr/local/include/bm/config.h; then
             echo "Note: this BMv2 was built with --disable-logging-macros, so BmLogLevel" \
                  "debug and trace write nothing; BMV2_REBUILD=1 installs one with them."
         elif ! grep -qs 'should_log(spdlog::level::debug)' \
