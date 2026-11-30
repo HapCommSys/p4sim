@@ -143,6 +143,21 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# CoDel in the egress: active queue management against bufferbloat; --model=ns3
+# runs an ns-3 router with CoDelQueueDisc instead, as a baseline
+build_lib_example(
+  NAME p4-codel
+  SOURCE_FILES p4-codel.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS} ${libpoint-to-point} ${libtraffic-control}
+)
+
+# RED with ECN in the egress: congestion marks instead of drops
+build_lib_example(
+  NAME p4-red
+  SOURCE_FILES p4-red.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # What makes up the one-way delay through a P4 switch
 build_lib_example(
   NAME p4-latency

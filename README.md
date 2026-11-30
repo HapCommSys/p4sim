@@ -159,7 +159,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 
 ## Examples
 
-[doc/examples.md](doc/examples.md) describes all 33 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
+[doc/examples.md](doc/examples.md) describes all 35 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
 
 | Example | Description |
 |---|---|
@@ -178,6 +178,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | `p4-topo-fattree` | A generated k-ary fat tree with its flow tables |
 | `p4-priority-queues` | Strict-priority queues, with the classification in the P4 program |
 | `p4-latency` | What makes up the one-way delay through a P4 switch |
+| `p4-codel`, `p4-red` | Active queue management in the egress, as programmable switches do it: CoDel, and RED with ECN |
 | `p4-voq-fabric-throughput` | Throughput of the VOQ + fabric traffic manager |
 
 The [paper](https://dl.acm.org/doi/10.1145/3747204.3747210) evaluates P4sim with tunnelling (a custom header) and load balancing over several paths.
