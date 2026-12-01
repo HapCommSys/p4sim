@@ -61,10 +61,10 @@ P4PifoScheduler::Configure(uint32_t switchId, size_t capacity, size_t nbPrioriti
                                                               : Pifos::DropPolicy::LARGEST_RANK);
 }
 
-std::string
-P4PifoScheduler::GetRankFieldName() const
+std::vector<P4SchedulerField>
+P4PifoScheduler::GetInputFields() const
 {
-    return m_rankField;
+    return {{"RankField", m_rankField}};
 }
 
 size_t
@@ -79,22 +79,23 @@ P4PifoScheduler::Enqueue(uint32_t port,
                          PacketPtr& packet,
                          PacketPtr* pushedOut)
 {
-    bool queued = m_pifos->Push(port, meta.rank, packet, pushedOut);
-    NS_LOG_DEBUG("Switch " << m_switchId << ", port " << port << ": rank " << meta.rank
+    uint64_t rank = meta.fields[0]; // RankField
+    bool queued = m_pifos->Push(port, rank, packet, pushedOut);
+    NS_LOG_DEBUG("Switch " << m_switchId << ", port " << port << ": rank " << rank
                            << (queued ? " queued" : " dropped")
                            << (*pushedOut ? ", a larger rank pushed out" : ""));
     return queued;
 }
 
 bool
-P4PifoScheduler::Dequeue(uint32_t port, PacketPtr* packet, uint32_t* queueId, size_t* depth)
+P4PifoScheduler::Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info)
 {
     if (!m_pifos->Pop(port, packet))
     {
         return false;
     }
-    *queueId = 0;
-    *depth = m_pifos->Size(port);
+    info->queueId = 0;
+    info->depth = m_pifos->Size(port);
     return true;
 }
 

@@ -54,13 +54,14 @@ class P4PifoScheduler : public P4QueueScheduler
     };
 
     void Configure(uint32_t switchId, size_t capacity, size_t nbPriorities) override;
-    std::string GetRankFieldName() const override;
+    /// \return RankField
+    std::vector<P4SchedulerField> GetInputFields() const override;
     size_t GetEnqueueDepth(uint32_t port, const P4QueueMetadata& meta) const override;
     bool Enqueue(uint32_t port,
                  const P4QueueMetadata& meta,
                  PacketPtr& packet,
                  PacketPtr* pushedOut) override;
-    bool Dequeue(uint32_t port, PacketPtr* packet, uint32_t* queueId, size_t* depth) override;
+    bool Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info) override;
     Time GetNextDequeueTime(uint32_t port) override;
     size_t GetSize(uint32_t port) const override;
     uint64_t GetDrops() const override;

@@ -127,6 +127,11 @@ A new scheduler derives from `P4QueueScheduler`. The switch gives it every
 packet that leaves the ingress, with the metadata it needs (`Enqueue()`), and
 asks for the next packet of a port when the port can take one (`Dequeue()`,
 `GetNextDequeueTime()`); it passes `set_queue_depth` and `set_queue_rate` on.
+A scheduler may name up to eight fields of the P4 program's user metadata that
+the switch reads for it when a packet enters the queues (`GetInputFields()`, in
+`P4QueueMetadata::fields`), and up to eight that the switch writes before the
+egress with the values that `Dequeue()` returns (`GetOutputFields()`,
+`P4DequeueInfo::fields`); the switch looks them up as `RankField` below.
 The scheduler's own settings are attributes of its `TypeId`. A scheduler other
 than the default works with v1model only, not with `EnableVoqFabric` or a target
 profile without queues; the switch stops with a message otherwise.

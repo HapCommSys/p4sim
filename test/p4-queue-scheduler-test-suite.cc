@@ -23,6 +23,8 @@
  *   receiver gets the same frames at the same times.
  * - The rank field by its name (RankField), the commands that do not apply to
  *   PIFOs, and a program swap to a program with another rank field.
+ * - A scheduler's input fields reach it, and its output fields reach the egress
+ *   (program p4src/pifo/fields).
  */
 
 #include "ns3/core-module.h"
@@ -30,6 +32,7 @@
 #include "ns3/network-module.h"
 #include "ns3/p4-core-v1model.h"
 #include "ns3/p4-pifo-queue.h"
+#include "ns3/p4-pifo-scheduler.h"
 #include "ns3/p4-queue-scheduler.h"
 #include "ns3/p4-switch-core.h"
 #include "ns3/p4-switch-net-device.h"
@@ -60,7 +63,10 @@ struct Arrival
     uint32_t size;     ///< its size with the Ethernet header
     uint32_t enqDepth; ///< enq_qdepth, from its source address (program pifo)
     uint32_t deqDepth; ///< deq_qdepth, from its source address (program pifo)
+    uint64_t source;   ///< its source address
 
+    /// \param o another arrival
+    /// \return the same time, frame and queue depths
     bool operator==(const Arrival& o) const
     {
         return time == o.time && protocol == o.protocol && size == o.size &&
@@ -86,7 +92,8 @@ Record(std::vector<Arrival>* arrivals, Ptr<const Packet> frame)
                          eth.GetLengthType(),
                          frame->GetSize(),
                          static_cast<uint32_t>((src >> 24) & 0x7FFFF),
-                         static_cast<uint32_t>(src & 0x7FFFF)});
+                         static_cast<uint32_t>(src & 0x7FFFF),
+                         src});
 }
 
 /// The settings of a network
@@ -221,6 +228,18 @@ Str(const std::vector<uint32_t>& v)
     return s.str();
 }
 
+/// "a|b|c" (an empty name stays empty: "a||c")
+std::string
+Join(const std::vector<std::string>& names)
+{
+    std::string s;
+    for (size_t i = 0; i < names.size(); i++)
+    {
+        s += (i ? "|" : "") + names[i];
+    }
+    return s;
+}
+
 /// A pseudo-random sequence for the equivalence cases (the same in every run)
 class Lcg
 {
@@ -236,6 +255,73 @@ class Lcg
   private:
     uint64_t m_state{12345}; ///< the state
 };
+
+/**
+ * A PIFO scheduler with more fields, for program fields: input fields a (its
+ * rank), one without a name, and wide by its full name; output fields out0,
+ * one without a name, and out1. It records the input fields of each packet; the
+ * n-th packet that it dequeues gets out0 = 0x10000 + n (cut to 16 bits: n) and
+ * out1 = 0xABCD0000 + deq_qdepth.
+ */
+class FieldsTestScheduler : public P4PifoScheduler
+{
+  public:
+    /**
+     * \brief Get the type ID.
+     * \return the object TypeId
+     */
+    static TypeId GetTypeId()
+    {
+        static TypeId tid = TypeId("ns3::P4FieldsTestScheduler")
+                                .SetParent<P4PifoScheduler>()
+                                .SetGroupName("P4sim")
+                                .AddConstructor<FieldsTestScheduler>();
+        return tid;
+    }
+
+    std::vector<P4SchedulerField> GetInputFields() const override
+    {
+        return {{"A", "a"}, {"None", ""}, {"Wide", "metadata_t.wide"}};
+    }
+
+    std::vector<P4SchedulerField> GetOutputFields() const override
+    {
+        return {{"Out0", "out0"}, {"None", ""}, {"Out1", "out1"}};
+    }
+
+    bool Enqueue(uint32_t port,
+                 const P4QueueMetadata& meta,
+                 PacketPtr& packet,
+                 PacketPtr* pushedOut) override
+    {
+        m_inputs.push_back(meta.fields);
+        return P4PifoScheduler::Enqueue(port, meta, packet, pushedOut);
+    }
+
+    bool Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info) override
+    {
+        for (uint64_t v : info->fields)
+        {
+            m_dirtyInfo |= v != 0;
+        }
+        if (!P4PifoScheduler::Dequeue(port, packet, info))
+        {
+            return false;
+        }
+        m_dequeued++;
+        info->fields[0] = 0x10000 + m_dequeued;
+        info->fields[1] = 77; // no field: not written
+        info->fields[2] = 0xABCD0000 + info->depth;
+        return true;
+    }
+
+    /// The input fields of each packet, in their order of arrival
+    std::vector<std::array<uint64_t, P4QueueMetadata::MAX_FIELDS>> m_inputs;
+    uint64_t m_dequeued{0};  ///< the packets dequeued
+    bool m_dirtyInfo{false}; ///< Dequeue() got an info with a value that was not 0
+};
+
+NS_OBJECT_ENSURE_REGISTERED(FieldsTestScheduler);
 
 } // namespace
 
@@ -271,7 +357,12 @@ class StrictPrioritySchedulerTestCase : public TestCase
         NS_TEST_ASSERT_MSG_EQ(scheduler->GetInstanceTypeId().GetName(),
                               "ns3::P4StrictPriorityScheduler",
                               "Not the default scheduler");
-        NS_TEST_EXPECT_MSG_EQ(net.sw->GetV1ModelCore()->GetRankField(), "", "It reads no rank");
+        NS_TEST_EXPECT_MSG_EQ(net.sw->GetV1ModelCore()->GetSchedulerInputFields().size(),
+                              0,
+                              "It reads no fields");
+        NS_TEST_EXPECT_MSG_EQ(net.sw->GetV1ModelCore()->GetSchedulerOutputFields().size(),
+                              0,
+                              "It writes no fields");
         // 10 frames of priority 0: frame 0 leaves at once, 4 wait, 5 are dropped
         SendBurst(net, std::vector<uint32_t>(10, 0));
         Simulator::Stop(MilliSeconds(5));
@@ -391,7 +482,7 @@ class PifoOrderTestCase : public TestCase
         o.scheduler = PIFO;
         o.transferBuffer = m_transferBuffer;
         Network net = BuildNetwork(o, &arrivals);
-        NS_TEST_ASSERT_MSG_EQ(net.sw->GetV1ModelCore()->GetRankField(),
+        NS_TEST_ASSERT_MSG_EQ(Join(net.sw->GetV1ModelCore()->GetSchedulerInputFields()),
                               "scalars.metadata_t.rank",
                               "The rank field was not found by its name");
         SendBurst(net);
@@ -630,21 +721,22 @@ class PifoRankFieldTestCase : public TestCase
         std::string pifo = Read(dir + "pifo_v1model.json");
         std::string swap = Read(dir + "pifo_swap_v1model.json");
         NS_TEST_ASSERT_MSG_EQ(pifo.empty() || swap.empty(), false, "Cannot read the programs");
+        auto find = [](const std::string& config, const std::string& name, std::string* field) {
+            return P4CoreV1model::FindMetadataField(config, name, "RankField", field);
+        };
         std::string field;
-        NS_TEST_EXPECT_MSG_EQ(P4CoreV1model::FindRankField(pifo, "rank", &field), "", "rank");
+        NS_TEST_EXPECT_MSG_EQ(find(pifo, "rank", &field), "", "rank");
         NS_TEST_EXPECT_MSG_EQ(field, "scalars.metadata_t.rank", "rank");
         field.clear();
-        NS_TEST_EXPECT_MSG_EQ(P4CoreV1model::FindRankField(pifo, "metadata_t.rank", &field),
-                              "",
-                              "The full name");
+        NS_TEST_EXPECT_MSG_EQ(find(pifo, "metadata_t.rank", &field), "", "The full name");
         NS_TEST_EXPECT_MSG_EQ(field, "scalars.metadata_t.rank", "The full name");
-        NS_TEST_EXPECT_MSG_EQ(P4CoreV1model::FindRankField(swap, "rank", &field), "", "Swap");
+        NS_TEST_EXPECT_MSG_EQ(find(swap, "rank", &field), "", "Swap");
         NS_TEST_EXPECT_MSG_EQ(field, "scalars.other_meta_t.rank", "Swap");
 
-        std::string error = P4CoreV1model::FindRankField(pifo, "priority", &field);
-        NS_TEST_EXPECT_MSG_NE(error.find("no metadata field \"priority\""),
+        std::string error = find(pifo, "priority", &field);
+        NS_TEST_EXPECT_MSG_NE(error.find("no metadata field \"priority\" for RankField"),
                               std::string::npos,
-                              "A missing field: " << error);
+                              "A missing field, with the attribute: " << error);
         NS_TEST_EXPECT_MSG_NE(error.find("metadata_t.rank"),
                               std::string::npos,
                               "The message lists the metadata fields: " << error);
@@ -654,14 +746,17 @@ class PifoRankFieldTestCase : public TestCase
                    "\"header_types\":[{\"name\":\"scalars_0\",\"fields\":[" +
                    fields + "]}]}";
         };
-        error = P4CoreV1model::FindRankField(
-            program("[\"a_t.rank\",32,false],[\"b_t.rank\",32,false],[\"tmp_0\",8,false]"),
-            "rank",
-            &field);
-        NS_TEST_EXPECT_MSG_NE(error.find("several"), std::string::npos, "Two matches: " << error);
-        error = P4CoreV1model::FindRankField(program("[\"a_t.rank\",65,false]"), "rank", &field);
-        NS_TEST_EXPECT_MSG_NE(error.find("at most 64"), std::string::npos, "65 bits: " << error);
-        error = P4CoreV1model::FindRankField(program("[\"tmp_0\",8,false]"), "tmp_0", &field);
+        error = find(program("[\"a_t.rank\",32,false],[\"b_t.rank\",32,false],[\"tmp_0\",8,false]"),
+                     "rank",
+                     &field);
+        NS_TEST_EXPECT_MSG_NE(error.find("several metadata fields match RankField"),
+                              std::string::npos,
+                              "Two matches: " << error);
+        error = find(program("[\"a_t.rank\",65,false]"), "rank", &field);
+        NS_TEST_EXPECT_MSG_NE(error.find("a_t.rank (RankField) has 65 bits, at most 64"),
+                              std::string::npos,
+                              "65 bits: " << error);
+        error = find(program("[\"tmp_0\",8,false]"), "tmp_0", &field);
         NS_TEST_EXPECT_MSG_NE(error.find("no metadata field"),
                               std::string::npos,
                               "A temporary is no metadata field: " << error);
@@ -735,7 +830,7 @@ class PifoSwapTestCase : public TestCase
                               bm::RuntimeInterface::SUCCESS,
                               "load_new_config");
         NS_TEST_ASSERT_MSG_EQ(core->swap_configs(), bm::RuntimeInterface::SUCCESS, "swap_configs");
-        NS_TEST_EXPECT_MSG_EQ(core->GetRankField(),
+        NS_TEST_EXPECT_MSG_EQ(Join(core->GetSchedulerInputFields()),
                               "scalars.other_meta_t.rank",
                               "The new program's rank field");
         SendBurst(net);
@@ -763,6 +858,86 @@ class PifoSwapTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * A scheduler's fields (FieldsTestScheduler, program fields): the switch finds
+ * them by name and by full name, skips those without a name, gives the
+ * scheduler the values that the ingress wrote, 64 bits too, and writes the
+ * values that Dequeue() gives into the output fields before the egress, cut to
+ * their width. The burst leaves by rank (input field a).
+ */
+class SchedulerFieldsTestCase : public TestCase
+{
+  public:
+    SchedulerFieldsTestCase()
+        : TestCase("a scheduler's input fields reach it, its output fields reach the egress")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = "ns3::P4FieldsTestScheduler";
+        o.program = "pifo/fields_v1model.json";
+        Network net = BuildNetwork(o, &arrivals);
+        P4CoreV1model* core = net.sw->GetV1ModelCore();
+        NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerInputFields()),
+                              "scalars.metadata_t.a||scalars.metadata_t.wide",
+                              "The input fields");
+        NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerOutputFields()),
+                              "scalars.metadata_t.out0||scalars.metadata_t.out1",
+                              "The output fields");
+        Ptr<FieldsTestScheduler> scheduler =
+            DynamicCast<FieldsTestScheduler>(core->GetQueueScheduler());
+        NS_TEST_ASSERT_MSG_EQ(!scheduler, false, "Not the test scheduler");
+        SendBurst(net);
+        Simulator::Stop(MilliSeconds(5));
+        Simulator::Run();
+
+        // The ingress wrote a = etherType[7:0] = rank << 4, and wide
+        NS_TEST_ASSERT_MSG_EQ(scheduler->m_inputs.size(), BURST_RANKS.size(), "Frames queued");
+        for (uint32_t k = 0; k < BURST_RANKS.size(); k++)
+        {
+            const auto& in = scheduler->m_inputs[k];
+            uint64_t a = Protocol(BURST_RANKS[k], 0) & 0xFF;
+            NS_TEST_EXPECT_MSG_EQ(in[0], a, "Field a of frame " << k);
+            NS_TEST_EXPECT_MSG_EQ(in[1], 0, "The field without a name, frame " << k);
+            NS_TEST_EXPECT_MSG_EQ(in[2], 0xFEDCBA9876543210ULL + a, "Field wide of frame " << k);
+            for (size_t i = 3; i < P4QueueMetadata::MAX_FIELDS; i++)
+            {
+                NS_TEST_EXPECT_MSG_EQ(in[i], 0, "Field " << i << " of frame " << k);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(scheduler->m_dirtyInfo, false, "P4DequeueInfo came with values");
+
+        std::vector<uint32_t> rest;
+        for (uint32_t k = 1; k < BURST_RANKS.size(); k++)
+        {
+            rest.push_back(k);
+        }
+        std::vector<uint32_t> expected = {0};
+        for (uint32_t k : ByRank(rest, BURST_RANKS))
+        {
+            expected.push_back(k);
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(arrivals)), Str(expected), "Not by rank");
+        NS_TEST_ASSERT_MSG_EQ(arrivals.size(), BURST_RANKS.size(), "Frames arrived");
+        for (size_t j = 0; j < arrivals.size(); j++)
+        {
+            // The egress wrote out0 ++ out1: out0 = j + 1 (0x10000 + j + 1 cut to 16
+            // bits), out1 = 0xABCD0000 + deq_qdepth, where the j-th frame to leave
+            // left 9 - j behind (frame 0: none)
+            uint64_t out0 = arrivals[j].source >> 32;
+            uint64_t out1 = arrivals[j].source & 0xFFFFFFFF;
+            NS_TEST_EXPECT_MSG_EQ(out0, j + 1, "Field out0 of arrival " << j);
+            NS_TEST_EXPECT_MSG_EQ(out1, 0xABCD0000 + (j == 0 ? 0 : 9 - j), "out1 of arrival " << j);
+        }
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The queue schedulers of v1model switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
@@ -784,5 +959,6 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoRankFieldTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoQueueCommandsTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoSwapTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new SchedulerFieldsTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;
