@@ -185,7 +185,7 @@ P4CoreV1model::start_and_return_()
 {
     NS_LOG_FUNCTION("Switch ID: " << m_p4SwitchId << " start");
     CheckQueueingMetadata();
-    ResolveRankField();
+    ResolveSchedulerFields();
     m_started = true;
 
     // Event-driven scheduler: no periodic polling timer is started here.
@@ -239,7 +239,7 @@ P4CoreV1model::swap_notify_()
 void
 P4CoreV1model::ProgramSwapped()
 {
-    ResolveRankField(); // the new program may name it differently
+    ResolveSchedulerFields(); // the new program may name them differently
 }
 
 void
@@ -323,10 +323,9 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
     // The queue scheduler picks the next packet of this port that may leave now
     std::unique_ptr<bm::Packet> bm_packet;
     size_t out_port = static_cast<size_t>(port);
-    uint32_t queueId = 0;  // the queue the packet came from
-    size_t queueDepth = 0; // the packets left in that queue
+    P4DequeueInfo info; // its queue, the packets left there, the output fields
 
-    if (!m_queueScheduler->Dequeue(port, &bm_packet, &queueId, &queueDepth))
+    if (!m_queueScheduler->Dequeue(port, &bm_packet, &info))
     {
         NS_LOG_DEBUG("Port " << port << ": no eligible packet right now (rate-limited)");
         // Reschedule at the exact moment this port's next packet becomes eligible.
@@ -360,10 +359,18 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
         phv->get_field("queueing_metadata.deq_timedelta").set(GetTimeStamp() - enq_timestamp);
 
         // With strict priority, the queue is the packet's priority, as in simple_switch
-        phv->get_field("queueing_metadata.deq_qdepth").set(queueDepth);
+        phv->get_field("queueing_metadata.deq_qdepth").set(info.depth);
         if (phv->has_field("queueing_metadata.qid"))
         {
-            phv->get_field("queueing_metadata.qid").set(queueId);
+            phv->get_field("queueing_metadata.qid").set(info.queueId);
+        }
+    }
+    // What the scheduler tells the egress (GetOutputFields())
+    for (size_t i = 0; i < m_outputFields.size(); i++)
+    {
+        if (!m_outputFields[i].empty())
+        {
+            phv->get_field(m_outputFields[i]).set(info.fields[i]);
         }
     }
 
@@ -860,9 +867,12 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     meta.priority = phv->has_field("intrinsic_metadata.priority")
                         ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
                         : 0u;
-    if (!m_rankField.empty())
+    for (size_t i = 0; i < m_inputFields.size(); i++)
     {
-        meta.rank = phv->get_field(m_rankField).get<uint64_t>();
+        if (!m_inputFields[i].empty())
+        {
+            meta.fields[i] = phv->get_field(m_inputFields[i]).get<uint64_t>();
+        }
     }
 
     if (m_enableQueueingMetadata)
@@ -1053,33 +1063,58 @@ P4CoreV1model::GetQueueScheduler() const
     return m_queueScheduler;
 }
 
-const std::string&
-P4CoreV1model::GetRankField() const
+const std::vector<std::string>&
+P4CoreV1model::GetSchedulerInputFields() const
 {
-    return m_rankField;
+    return m_inputFields;
+}
+
+const std::vector<std::string>&
+P4CoreV1model::GetSchedulerOutputFields() const
+{
+    return m_outputFields;
 }
 
 void
-P4CoreV1model::ResolveRankField()
+P4CoreV1model::ResolveSchedulerFields()
 {
-    m_rankField.clear();
-    std::string name = m_queueScheduler->GetRankFieldName();
-    if (name.empty())
-    {
-        return;
-    }
-    std::string error = FindRankField(get_config(), name, &m_rankField);
-    NS_ABORT_MSG_IF(!error.empty(),
-                    "Switch ID " << m_p4SwitchId << ": "
-                                 << m_queueScheduler->GetInstanceTypeId().GetName() << ": "
-                                 << error);
-    NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": the rank is " << m_rankField);
+    const std::string scheduler = m_queueScheduler->GetInstanceTypeId().GetName();
+    std::string config; // the program's JSON, read once a field needs it
+    auto resolve = [&](const std::vector<P4SchedulerField>& fields,
+                       const std::string& kind,
+                       std::vector<std::string>* resolved) {
+        NS_ABORT_MSG_IF(fields.size() > P4QueueMetadata::MAX_FIELDS,
+                        "Switch ID " << m_p4SwitchId << ": " << scheduler << " names "
+                                     << fields.size() << " " << kind << " fields, at most "
+                                     << P4QueueMetadata::MAX_FIELDS);
+        resolved->assign(fields.size(), "");
+        for (size_t i = 0; i < fields.size(); i++)
+        {
+            if (fields[i].name.empty())
+            {
+                continue;
+            }
+            if (config.empty())
+            {
+                config = get_config();
+            }
+            std::string error =
+                FindMetadataField(config, fields[i].name, fields[i].attribute, &(*resolved)[i]);
+            NS_ABORT_MSG_IF(!error.empty(),
+                            "Switch ID " << m_p4SwitchId << ": " << scheduler << ": " << error);
+            NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": " << kind << " field "
+                                     << fields[i].attribute << " is " << (*resolved)[i]);
+        }
+    };
+    resolve(m_queueScheduler->GetInputFields(), "input", &m_inputFields);
+    resolve(m_queueScheduler->GetOutputFields(), "output", &m_outputFields);
 }
 
 std::string
-P4CoreV1model::FindRankField(const std::string& config,
-                             const std::string& rankName,
-                             std::string* field)
+P4CoreV1model::FindMetadataField(const std::string& config,
+                                 const std::string& name,
+                                 const std::string& attribute,
+                                 std::string* field)
 {
     // P4c puts the fields of the user metadata into the header "scalars", named
     // "<struct type>.<field>" (meta.rank of a struct metadata_t: metadata_t.rank),
@@ -1102,7 +1137,7 @@ P4CoreV1model::FindRankField(const std::string& config,
     }
     std::vector<std::pair<std::string, int>> matches; // name, bits
     std::string fields;                               // the metadata fields, for the message
-    const std::string suffix = "." + rankName;
+    const std::string suffix = "." + name;
     for (const Json::Value& type : root["header_types"])
     {
         if (type["name"].asString() != scalarsType)
@@ -1111,25 +1146,25 @@ P4CoreV1model::FindRankField(const std::string& config,
         }
         for (const Json::Value& f : type["fields"])
         {
-            std::string name = f[0].asString();
-            if (name.find('.') == std::string::npos)
+            std::string candidate = f[0].asString();
+            if (candidate.find('.') == std::string::npos)
             {
                 continue; // a temporary or padding
             }
-            fields += (fields.empty() ? "" : ", ") + name;
-            bool endsWith = name.size() > suffix.size() &&
-                            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
-            if (name == rankName || endsWith)
+            fields += (fields.empty() ? "" : ", ") + candidate;
+            bool endsWith =
+                candidate.size() > suffix.size() &&
+                candidate.compare(candidate.size() - suffix.size(), suffix.size(), suffix) == 0;
+            if (candidate == name || endsWith)
             {
-                matches.emplace_back(name, f[1].asInt());
+                matches.emplace_back(candidate, f[1].asInt());
             }
         }
     }
     if (matches.empty())
     {
-        return "the P4 program has no metadata field \"" + rankName +
-               "\" for the rank (RankField); its metadata fields: " +
-               (fields.empty() ? std::string("none") : fields);
+        return "the P4 program has no metadata field \"" + name + "\" for " + attribute +
+               "; its metadata fields: " + (fields.empty() ? std::string("none") : fields);
     }
     if (matches.size() > 1)
     {
@@ -1138,13 +1173,13 @@ P4CoreV1model::FindRankField(const std::string& config,
         {
             names += (names.empty() ? "" : ", ") + m.first;
         }
-        return "several metadata fields match RankField \"" + rankName + "\": " + names +
+        return "several metadata fields match " + attribute + " \"" + name + "\": " + names +
                "; give the full name";
     }
     if (matches[0].second > 64)
     {
-        return "the rank field " + matches[0].first + " has " + std::to_string(matches[0].second) +
-               " bits, at most 64";
+        return "the field " + matches[0].first + " (" + attribute + ") has " +
+               std::to_string(matches[0].second) + " bits, at most 64";
     }
     *field = "scalars." + matches[0].first;
     return "";

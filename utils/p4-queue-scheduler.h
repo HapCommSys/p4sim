@@ -13,12 +13,28 @@
 #include "ns3/object.h"
 #include "ns3/p4-queue.h"
 
+#include <array>
 #include <bm/bm_sim/packet.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace ns3
 {
+
+/**
+ * \ingroup p4sim
+ * A field of the P4 program's user metadata that the switch reads or writes for
+ * its queue scheduler (P4QueueScheduler::GetInputFields(), GetOutputFields())
+ */
+struct P4SchedulerField
+{
+    /// The scheduler's attribute that names the field ("RankField"), for messages
+    std::string attribute;
+    /// The field: its name ("rank" for meta.rank) or its full name in the BMv2
+    /// JSON ("metadata_t.rank"); empty for none (an input then reads 0)
+    std::string name;
+};
 
 /**
  * \ingroup p4sim
@@ -27,8 +43,27 @@ namespace ns3
  */
 struct P4QueueMetadata
 {
+    /// The most fields a scheduler may name for input, and for output
+    static constexpr size_t MAX_FIELDS = 8;
+
     uint32_t priority{0}; ///< standard_metadata.priority
-    uint64_t rank{0};     ///< the rank field (GetRankFieldName()); 0 if the scheduler names none
+    /// The values of the input fields (P4QueueScheduler::GetInputFields()), in
+    /// their order; the rest are 0
+    std::array<uint64_t, MAX_FIELDS> fields{};
+};
+
+/**
+ * \ingroup p4sim
+ * What a queue scheduler tells the switch about the packet that it dequeues;
+ * the switch writes it into the packet's metadata before the egress
+ */
+struct P4DequeueInfo
+{
+    uint32_t queueId{0}; ///< the queue the packet comes from (qid)
+    size_t depth{0};     ///< the packets left in that queue (deq_qdepth)
+    /// The values of the output fields (P4QueueScheduler::GetOutputFields()), in
+    /// their order
+    std::array<uint64_t, P4QueueMetadata::MAX_FIELDS> fields{};
 };
 
 /**
@@ -70,12 +105,21 @@ class P4QueueScheduler : public Object
     virtual void Configure(uint32_t switchId, size_t capacity, size_t nbPriorities) = 0;
 
     /**
-     * \brief The field of the P4 program's user metadata that the switch reads
-     * into P4QueueMetadata::rank, by its name ("rank" for meta.rank) or its full
-     * name ("metadata_t.rank"); the switch looks it up when it loads a program
-     * \return the name; empty (the default) if the scheduler reads no rank
+     * \brief The fields of the P4 program's user metadata that the switch reads
+     * into P4QueueMetadata::fields when a packet enters the queues, after the
+     * ingress. The switch looks them up when it loads a program, and stops the
+     * simulation if one is missing, ambiguous or wider than 64 bits.
+     * \return at most P4QueueMetadata::MAX_FIELDS fields; none by default
      */
-    virtual std::string GetRankFieldName() const;
+    virtual std::vector<P4SchedulerField> GetInputFields() const;
+
+    /**
+     * \brief The fields of the P4 program's user metadata that the switch writes
+     * before the egress, with the values of P4DequeueInfo::fields that Dequeue()
+     * gives (cut to the field's width). Looked up as GetInputFields().
+     * \return at most P4QueueMetadata::MAX_FIELDS fields; none by default
+     */
+    virtual std::vector<P4SchedulerField> GetOutputFields() const;
 
     /**
      * \brief The packets that a packet with \p meta finds in its queue (enq_qdepth);
@@ -103,11 +147,11 @@ class P4QueueScheduler : public Object
      * \brief Take the next packet of \p port that may leave now
      * \param port the egress port
      * \param packet gets the packet
-     * \param queueId gets the queue it comes from (qid)
-     * \param depth gets the packets left in that queue (deq_qdepth)
+     * \param info gets its queue, the packets left in it, and the values of the
+     *        output fields (it comes with zeros)
      * \return false if no packet may leave now: none waits, or rate limits hold them
      */
-    virtual bool Dequeue(uint32_t port, PacketPtr* packet, uint32_t* queueId, size_t* depth) = 0;
+    virtual bool Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info) = 0;
 
     /**
      * \brief When the next packet of \p port may leave
@@ -215,7 +259,7 @@ class P4StrictPriorityScheduler : public P4QueueScheduler
                  const P4QueueMetadata& meta,
                  PacketPtr& packet,
                  PacketPtr* pushedOut) override;
-    bool Dequeue(uint32_t port, PacketPtr* packet, uint32_t* queueId, size_t* depth) override;
+    bool Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info) override;
     Time GetNextDequeueTime(uint32_t port) override;
     size_t GetSize(uint32_t port) const override;
     uint64_t GetDrops() const override;

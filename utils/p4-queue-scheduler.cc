@@ -26,10 +26,16 @@ P4QueueScheduler::GetTypeId()
     return tid;
 }
 
-std::string
-P4QueueScheduler::GetRankFieldName() const
+std::vector<P4SchedulerField>
+P4QueueScheduler::GetInputFields() const
 {
-    return "";
+    return {};
+}
+
+std::vector<P4SchedulerField>
+P4QueueScheduler::GetOutputFields() const
+{
+    return {};
 }
 
 TypeId
@@ -87,10 +93,7 @@ P4StrictPriorityScheduler::Enqueue(uint32_t port,
 }
 
 bool
-P4StrictPriorityScheduler::Dequeue(uint32_t port,
-                                   PacketPtr* packet,
-                                   uint32_t* queueId,
-                                   size_t* depth)
+P4StrictPriorityScheduler::Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* info)
 {
     size_t priority = 0;
     m_queues->pop_back_for_port(port, &priority, packet);
@@ -98,8 +101,8 @@ P4StrictPriorityScheduler::Dequeue(uint32_t port,
     {
         return false;
     }
-    *queueId = static_cast<uint32_t>(priority);
-    *depth = m_queues->size(port, priority);
+    info->queueId = static_cast<uint32_t>(priority);
+    info->depth = m_queues->size(port, priority);
     return true;
 }
 
