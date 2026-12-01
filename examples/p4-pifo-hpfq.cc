@@ -14,10 +14,14 @@
  *   host1 (flow A2, class A) ──1 Gbps──┼── P4 switch ──100 Mbps──> host3
  *   host2 (flow B1, class B) ──1 Gbps──┘
  *
- * Each of hosts 0 to 2 sends a UDP flow of 80 Mbps to host3 with random times
- * between the packets (Poisson arrivals). After --phase seconds flow A1 stops;
- * A2 and B1 go on for another --phase seconds. The example builds the network
- * twice, side by side in one simulation, with the same packets:
+ * Hosts 0 to 2 send a UDP flow each to host3, A1 at 120 Mbps, A2 at 60 Mbps and
+ * B1 at 80 Mbps, with random times between the packets (Poisson arrivals). All
+ * three send more than their share, and A1 and A2 at different rates, so that
+ * class A splits evenly only if its node schedules its flows fairly (the
+ * expected shares assume that each flow sends more than its share). After
+ * --phase seconds flow A1 stops; A2 and B1 go on for another --phase seconds.
+ * The example builds the network twice, side by side in one simulation, with
+ * the same packets:
  *
  *   flat STFQ  one PIFO per port (ns3::P4PifoScheduler) and stfq.p4: the flows
  *              have the weights 1:1:2
@@ -91,10 +95,12 @@ Received(uint64_t* bytes, Ptr<const Packet> packet, const Address&)
 int
 main(int argc, char* argv[])
 {
-    std::string rate = "80Mbps";
+    std::string rates[FLOWS] = {"120Mbps", "60Mbps", "80Mbps"};
     double phase = 1.0;
     CommandLine cmd;
-    cmd.AddValue("rate", "Data rate of each flow", rate);
+    cmd.AddValue("rateA1", "Data rate of flow A1", rates[0]);
+    cmd.AddValue("rateA2", "Data rate of flow A2", rates[1]);
+    cmd.AddValue("rateB1", "Data rate of flow B1", rates[2]);
     cmd.AddValue("phase", "Seconds with all three flows, then seconds without A1", phase);
     cmd.Parse(argc, argv);
     NS_ABORT_MSG_IF(phase <= 0.3, "--phase must be above 0.3");
@@ -130,7 +136,7 @@ main(int argc, char* argv[])
             // The same stream in both networks: the same packets at the same times
             Ptr<PoissonSource> source =
                 CreateObject<PoissonSource>(InetSocketAddress(net.interfaces.GetAddress(3), port),
-                                            DataRate(rate),
+                                            DataRate(rates[f]),
                                             f,
                                             &sent[n][f]);
             net.hosts.Get(f)->AddApplication(source);
@@ -141,8 +147,9 @@ main(int argc, char* argv[])
     Simulator::Stop(start + Seconds(2 * phase + 0.5));
     Simulator::Run();
 
-    std::cout << "Three UDP flows of " << rate << " into 100 Mbps: A1 and A2 in class A, B1 in "
-              << "class B; A1 stops after " << phase << " s\n\n"
+    std::cout << "Three UDP flows into 100 Mbps: A1 (" << rates[0] << ") and A2 (" << rates[1]
+              << ") in class A, B1 (" << rates[2] << ") in class B; A1 stops after " << phase
+              << " s\n\n"
               << std::left << std::setw(13) << "" << std::setw(44) << "all three flows (expected)"
               << "without A1 (expected)\n"
               << std::setw(13) << "scheduler" << std::right;

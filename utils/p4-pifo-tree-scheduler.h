@@ -45,7 +45,8 @@ namespace ns3
  * or of all; set_queue_rate and set_queue_depth for one priority do not apply
  * (ignored with a warning).
  *
- * The text "root" is one PIFO: with DropPolicy Arriving, P4PifoScheduler.
+ * The text "root" is one PIFO: with DropPolicy Arriving, P4PifoScheduler. A
+ * tree of one leaf reads no LeafField.
  */
 class P4PifoTreeScheduler : public P4QueueScheduler
 {

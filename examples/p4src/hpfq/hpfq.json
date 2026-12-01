@@ -15,13 +15,17 @@
         ["v1_0", 64, false],
         ["start1_0", 64, false],
         ["n_0", 32, false],
+        ["v0_1", 64, false],
+        ["v1_1", 64, false],
         ["metadata_t.leaf", 32, false],
         ["metadata_t.rank0", 64, false],
         ["metadata_t.rank1", 64, false],
         ["metadata_t.rank2", 64, false],
         ["metadata_t.cls", 32, false],
         ["metadata_t.deq_rank0", 64, false],
-        ["metadata_t.deq_rank1", 64, false]
+        ["metadata_t.deq_rank1", 64, false],
+        ["metadata_t.matched", 1, false],
+        ["_padding_0", 7, false]
       ]
     },
     {
@@ -196,7 +200,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 178,
+        "line" : 196,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -212,7 +216,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 68,
+        "line" : 75,
         "column" : 21,
         "source_fragment" : "root_vtime"
       },
@@ -224,7 +228,7 @@
       "id" : 1,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 69,
+        "line" : 76,
         "column" : 21,
         "source_fragment" : "class_vtime"
       },
@@ -236,7 +240,7 @@
       "id" : 2,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 70,
+        "line" : 77,
         "column" : 21,
         "source_fragment" : "class_finish"
       },
@@ -248,7 +252,7 @@
       "id" : 3,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 71,
+        "line" : 78,
         "column" : 21,
         "source_fragment" : "flow_finish"
       },
@@ -260,7 +264,7 @@
       "id" : 4,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 72,
+        "line" : 79,
         "column" : 21,
         "source_fragment" : "ahead_drops"
       },
@@ -292,7 +296,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 96,
+            "line" : 103,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -314,7 +318,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 96,
+            "line" : 103,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -336,7 +340,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 96,
+            "line" : 103,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -367,7 +371,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 99,
+            "line" : 106,
             "column" : 8,
             "source_fragment" : "std.egress_spec = port"
           }
@@ -414,7 +418,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 112,
+            "line" : 119,
             "column" : 8,
             "source_fragment" : "flow = f"
           }
@@ -433,7 +437,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 113,
+            "line" : 120,
             "column" : 8,
             "source_fragment" : "meta.leaf = leaf"
           }
@@ -452,7 +456,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 114,
+            "line" : 121,
             "column" : 8,
             "source_fragment" : "meta.cls = cls"
           }
@@ -471,7 +475,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 115,
+            "line" : 122,
             "column" : 8,
             "source_fragment" : "class_cost = cc"
           }
@@ -490,7 +494,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 116,
+            "line" : 123,
             "column" : 8,
             "source_fragment" : "flow_cost = fc"
           }
@@ -498,7 +502,7 @@
       ]
     },
     {
-      "name" : "hpfq140",
+      "name" : "hpfq148",
       "id" : 6,
       "runtime_data" : [],
       "primitives" : [
@@ -516,7 +520,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 140,
+            "line" : 148,
             "column" : 12,
             "source_fragment" : "start0 = v0"
           }
@@ -524,10 +528,29 @@
       ]
     },
     {
-      "name" : "hpfq136",
+      "name" : "hpfq141",
       "id" : 7,
       "runtime_data" : [],
       "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.matched"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x01"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 141,
+            "column" : 8,
+            "source_fragment" : "meta.matched = 1"
+          }
+        },
         {
           "op" : "register_read",
           "parameters" : [
@@ -546,7 +569,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 136,
+            "line" : 144,
             "column" : 8,
             "source_fragment" : "root_vtime.read(v0, 0)"
           }
@@ -569,7 +592,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 138,
+            "line" : 146,
             "column" : 8,
             "source_fragment" : "class_finish.read(start0, meta.cls)"
           }
@@ -577,7 +600,7 @@
       ]
     },
     {
-      "name" : "hpfq148",
+      "name" : "hpfq156",
       "id" : 8,
       "runtime_data" : [],
       "primitives" : [
@@ -595,7 +618,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 148,
+            "line" : 156,
             "column" : 12,
             "source_fragment" : "start1 = v1"
           }
@@ -603,7 +626,7 @@
       ]
     },
     {
-      "name" : "hpfq144",
+      "name" : "hpfq152",
       "id" : 9,
       "runtime_data" : [],
       "primitives" : [
@@ -625,7 +648,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 144,
+            "line" : 152,
             "column" : 8,
             "source_fragment" : "class_vtime.read(v1, meta.cls)"
           }
@@ -648,7 +671,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 146,
+            "line" : 154,
             "column" : 8,
             "source_fragment" : "flow_finish.read(start1, flow)"
           }
@@ -656,7 +679,7 @@
       ]
     },
     {
-      "name" : "hpfq152",
+      "name" : "hpfq160",
       "id" : 10,
       "runtime_data" : [],
       "primitives" : [
@@ -678,7 +701,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 152,
+            "line" : 160,
             "column" : 12,
             "source_fragment" : "ahead_drops.read(n, flow)"
           }
@@ -720,7 +743,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 153,
+            "line" : 161,
             "column" : 36,
             "source_fragment" : "n + 1"
           }
@@ -743,7 +766,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 153,
+            "line" : 161,
             "column" : 12,
             "source_fragment" : "ahead_drops.write(flow, n + 1)"
           }
@@ -751,7 +774,7 @@
       ]
     },
     {
-      "name" : "hpfq156",
+      "name" : "hpfq164",
       "id" : 11,
       "runtime_data" : [],
       "primitives" : [
@@ -822,7 +845,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 156,
+            "line" : 164,
             "column" : 41,
             "source_fragment" : "start0 + (bit<64>) std.packet_length * class_cost"
           }
@@ -845,7 +868,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 156,
+            "line" : 164,
             "column" : 12,
             "source_fragment" : "class_finish.write(meta.cls, start0 + (bit<64>) std.packet_length * class_cost)"
           }
@@ -917,7 +940,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 157,
+            "line" : 165,
             "column" : 36,
             "source_fragment" : "start1 + (bit<64>) std.packet_length * flow_cost"
           }
@@ -940,7 +963,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 157,
+            "line" : 165,
             "column" : 12,
             "source_fragment" : "flow_finish.write(flow, start1 + (bit<64>) std.packet_length * flow_cost)"
           }
@@ -959,7 +982,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 158,
+            "line" : 166,
             "column" : 12,
             "source_fragment" : "meta.rank0 = start0"
           }
@@ -978,7 +1001,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 159,
+            "line" : 167,
             "column" : 12,
             "source_fragment" : "meta.rank1 = start1"
           }
@@ -997,7 +1020,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 160,
+            "line" : 168,
             "column" : 12,
             "source_fragment" : "meta.rank2 = start1"
           }
@@ -1005,7 +1028,7 @@
       ]
     },
     {
-      "name" : "hpfq108",
+      "name" : "hpfq115",
       "id" : 12,
       "runtime_data" : [],
       "primitives" : [
@@ -1023,7 +1046,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 108,
+            "line" : 115,
             "column" : 12,
             "source_fragment" : "flow = 0"
           }
@@ -1042,7 +1065,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 109,
+            "line" : 116,
             "column" : 12,
             "source_fragment" : "class_cost = 0"
           }
@@ -1061,7 +1084,7 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 110,
+            "line" : 117,
             "column" : 12,
             "source_fragment" : "flow_cost = 0"
           }
@@ -1069,7 +1092,7 @@
       ]
     },
     {
-      "name" : "hpfq169",
+      "name" : "hpfq181",
       "id" : 13,
       "runtime_data" : [],
       "primitives" : [
@@ -1091,11 +1114,48 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 169,
-            "column" : 8,
+            "line" : 181,
+            "column" : 16,
             "source_fragment" : "root_vtime.write(0, meta.deq_rank0)"
           }
-        },
+        }
+      ]
+    },
+    {
+      "name" : "hpfq179",
+      "id" : 14,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v0_1"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "root_vtime"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 179,
+            "column" : 12,
+            "source_fragment" : "root_vtime.read(v0, 0)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq186",
+      "id" : 15,
+      "runtime_data" : [],
+      "primitives" : [
         {
           "op" : "register_write",
           "parameters" : [
@@ -1114,9 +1174,39 @@
           ],
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 170,
-            "column" : 8,
+            "line" : 186,
+            "column" : 16,
             "source_fragment" : "class_vtime.write(meta.cls, meta.deq_rank1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq184",
+      "id" : 16,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v1_1"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "class_vtime"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 184,
+            "column" : 12,
+            "source_fragment" : "class_vtime.read(v1, meta.cls)"
           }
         }
       ]
@@ -1128,18 +1218,18 @@
       "id" : 0,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 93,
+        "line" : 100,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
-      "init_table" : "tbl_hpfq108",
+      "init_table" : "tbl_hpfq115",
       "tables" : [
         {
-          "name" : "tbl_hpfq108",
+          "name" : "tbl_hpfq115",
           "id" : 0,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 108,
+            "line" : 115,
             "column" : 12,
             "source_fragment" : "flow = 0; ..."
           },
@@ -1151,10 +1241,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [12],
-          "actions" : ["hpfq108"],
+          "actions" : ["hpfq115"],
           "base_default_next" : "node_3",
           "next_tables" : {
-            "hpfq108" : "node_3"
+            "hpfq115" : "node_3"
           },
           "default_entry" : {
             "action_id" : 12,
@@ -1168,7 +1258,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 101,
+            "line" : 108,
             "column" : 10,
             "source_fragment" : "ipv4_route"
           },
@@ -1205,7 +1295,7 @@
           "id" : 2,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 118,
+            "line" : 125,
             "column" : 10,
             "source_fragment" : "flow_class"
           },
@@ -1228,7 +1318,7 @@
           "base_default_next" : null,
           "next_tables" : {
             "__MISS__" : null,
-            "__HIT__" : "tbl_hpfq136"
+            "__HIT__" : "tbl_hpfq141"
           },
           "default_entry" : {
             "action_id" : 0,
@@ -1238,13 +1328,13 @@
           }
         },
         {
-          "name" : "tbl_hpfq136",
+          "name" : "tbl_hpfq141",
           "id" : 3,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 136,
-            "column" : 8,
-            "source_fragment" : "root_vtime.read(v0, 0); ..."
+            "line" : 141,
+            "column" : 21,
+            "source_fragment" : "= 1; ..."
           },
           "key" : [],
           "match_type" : "exact",
@@ -1254,10 +1344,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [7],
-          "actions" : ["hpfq136"],
+          "actions" : ["hpfq141"],
           "base_default_next" : "node_7",
           "next_tables" : {
-            "hpfq136" : "node_7"
+            "hpfq141" : "node_7"
           },
           "default_entry" : {
             "action_id" : 7,
@@ -1267,66 +1357,8 @@
           }
         },
         {
-          "name" : "tbl_hpfq140",
-          "id" : 4,
-          "source_info" : {
-            "filename" : "hpfq.p4",
-            "line" : 140,
-            "column" : 19,
-            "source_fragment" : "="
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [6],
-          "actions" : ["hpfq140"],
-          "base_default_next" : "tbl_hpfq144",
-          "next_tables" : {
-            "hpfq140" : "tbl_hpfq144"
-          },
-          "default_entry" : {
-            "action_id" : 6,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_hpfq144",
-          "id" : 5,
-          "source_info" : {
-            "filename" : "hpfq.p4",
-            "line" : 144,
-            "column" : 8,
-            "source_fragment" : "class_vtime.read(v1, meta.cls); ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [9],
-          "actions" : ["hpfq144"],
-          "base_default_next" : "node_10",
-          "next_tables" : {
-            "hpfq144" : "node_10"
-          },
-          "default_entry" : {
-            "action_id" : 9,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
           "name" : "tbl_hpfq148",
-          "id" : 6,
+          "id" : 4,
           "source_info" : {
             "filename" : "hpfq.p4",
             "line" : 148,
@@ -1340,11 +1372,69 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [8],
+          "action_ids" : [6],
           "actions" : ["hpfq148"],
+          "base_default_next" : "tbl_hpfq152",
+          "next_tables" : {
+            "hpfq148" : "tbl_hpfq152"
+          },
+          "default_entry" : {
+            "action_id" : 6,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq152",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 152,
+            "column" : 8,
+            "source_fragment" : "class_vtime.read(v1, meta.cls); ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [9],
+          "actions" : ["hpfq152"],
+          "base_default_next" : "node_10",
+          "next_tables" : {
+            "hpfq152" : "node_10"
+          },
+          "default_entry" : {
+            "action_id" : 9,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq156",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 156,
+            "column" : 19,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [8],
+          "actions" : ["hpfq156"],
           "base_default_next" : "node_12",
           "next_tables" : {
-            "hpfq148" : "node_12"
+            "hpfq156" : "node_12"
           },
           "default_entry" : {
             "action_id" : 8,
@@ -1354,11 +1444,11 @@
           }
         },
         {
-          "name" : "tbl_hpfq152",
+          "name" : "tbl_hpfq160",
           "id" : 7,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 152,
+            "line" : 160,
             "column" : 12,
             "source_fragment" : "ahead_drops.read(n, flow); ..."
           },
@@ -1370,10 +1460,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [10],
-          "actions" : ["hpfq152"],
+          "actions" : ["hpfq160"],
           "base_default_next" : "tbl_drop",
           "next_tables" : {
-            "hpfq152" : "tbl_drop"
+            "hpfq160" : "tbl_drop"
           },
           "default_entry" : {
             "action_id" : 10,
@@ -1387,7 +1477,7 @@
           "id" : 8,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 154,
+            "line" : 162,
             "column" : 12,
             "source_fragment" : "drop()"
           },
@@ -1412,11 +1502,11 @@
           }
         },
         {
-          "name" : "tbl_hpfq156",
+          "name" : "tbl_hpfq164",
           "id" : 9,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 156,
+            "line" : 164,
             "column" : 12,
             "source_fragment" : "class_finish.write(meta.cls, start0 + (bit<64>) std.packet_length * class_cost); ..."
           },
@@ -1428,10 +1518,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [11],
-          "actions" : ["hpfq156"],
+          "actions" : ["hpfq164"],
           "base_default_next" : null,
           "next_tables" : {
-            "hpfq156" : null
+            "hpfq164" : null
           },
           "default_entry" : {
             "action_id" : 11,
@@ -1445,7 +1535,7 @@
           "id" : 10,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 127,
+            "line" : 134,
             "column" : 12,
             "source_fragment" : "drop()"
           },
@@ -1477,7 +1567,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 126,
+            "line" : 133,
             "column" : 13,
             "source_fragment" : "hdr.ipv4.isValid()"
           },
@@ -1500,7 +1590,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 139,
+            "line" : 147,
             "column" : 12,
             "source_fragment" : "start0 < v0"
           },
@@ -1518,15 +1608,15 @@
               }
             }
           },
-          "true_next" : "tbl_hpfq140",
-          "false_next" : "tbl_hpfq144"
+          "true_next" : "tbl_hpfq148",
+          "false_next" : "tbl_hpfq152"
         },
         {
           "name" : "node_10",
           "id" : 2,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 147,
+            "line" : 155,
             "column" : 12,
             "source_fragment" : "start1 < v1"
           },
@@ -1544,7 +1634,7 @@
               }
             }
           },
-          "true_next" : "tbl_hpfq148",
+          "true_next" : "tbl_hpfq156",
           "false_next" : "node_12"
         },
         {
@@ -1552,86 +1642,46 @@
           "id" : 3,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 150,
+            "line" : 158,
             "column" : 12,
-            "source_fragment" : "start0 - v0 > MAX_AHEAD || start1 - v1 > MAX_AHEAD"
+            "source_fragment" : "start1 - v1 > MAX_AHEAD"
           },
           "expression" : {
             "type" : "expression",
             "value" : {
-              "op" : "or",
+              "op" : ">",
               "left" : {
                 "type" : "expression",
                 "value" : {
-                  "op" : ">",
+                  "op" : "&",
                   "left" : {
                     "type" : "expression",
                     "value" : {
-                      "op" : "&",
+                      "op" : "-",
                       "left" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "-",
-                          "left" : {
-                            "type" : "field",
-                            "value" : ["scalars", "start0_0"]
-                          },
-                          "right" : {
-                            "type" : "field",
-                            "value" : ["scalars", "v0_0"]
-                          }
-                        }
+                        "type" : "field",
+                        "value" : ["scalars", "start1_0"]
                       },
                       "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xffffffffffffffff"
+                        "type" : "field",
+                        "value" : ["scalars", "v1_0"]
                       }
                     }
                   },
                   "right" : {
                     "type" : "hexstr",
-                    "value" : "0x0000000000007530"
+                    "value" : "0xffffffffffffffff"
                   }
                 }
               },
               "right" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : ">",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "&",
-                      "left" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "-",
-                          "left" : {
-                            "type" : "field",
-                            "value" : ["scalars", "start1_0"]
-                          },
-                          "right" : {
-                            "type" : "field",
-                            "value" : ["scalars", "v1_0"]
-                          }
-                        }
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xffffffffffffffff"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0x0000000000007530"
-                  }
-                }
+                "type" : "hexstr",
+                "value" : "0x0000000000007530"
               }
             }
           },
-          "true_next" : "tbl_hpfq152",
-          "false_next" : "tbl_hpfq156"
+          "true_next" : "tbl_hpfq160",
+          "false_next" : "tbl_hpfq164"
         }
       ]
     },
@@ -1640,20 +1690,49 @@
       "id" : 1,
       "source_info" : {
         "filename" : "hpfq.p4",
-        "line" : 165,
+        "line" : 173,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "tbl_hpfq169",
+      "init_table" : "node_19",
       "tables" : [
         {
-          "name" : "tbl_hpfq169",
+          "name" : "tbl_hpfq179",
           "id" : 11,
           "source_info" : {
             "filename" : "hpfq.p4",
-            "line" : 169,
-            "column" : 8,
-            "source_fragment" : "root_vtime.write(0, meta.deq_rank0); ..."
+            "line" : 179,
+            "column" : 12,
+            "source_fragment" : "root_vtime.read(v0, 0)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [14],
+          "actions" : ["hpfq179"],
+          "base_default_next" : "node_21",
+          "next_tables" : {
+            "hpfq179" : "node_21"
+          },
+          "default_entry" : {
+            "action_id" : 14,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq181",
+          "id" : 12,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 181,
+            "column" : 16,
+            "source_fragment" : "root_vtime.write(0, meta.deq_rank0)"
           },
           "key" : [],
           "match_type" : "exact",
@@ -1663,10 +1742,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [13],
-          "actions" : ["hpfq169"],
-          "base_default_next" : null,
+          "actions" : ["hpfq181"],
+          "base_default_next" : "tbl_hpfq184",
           "next_tables" : {
-            "hpfq169" : null
+            "hpfq181" : "tbl_hpfq184"
           },
           "default_entry" : {
             "action_id" : 13,
@@ -1674,10 +1753,147 @@
             "action_data" : [],
             "action_entry_const" : true
           }
+        },
+        {
+          "name" : "tbl_hpfq184",
+          "id" : 13,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 184,
+            "column" : 12,
+            "source_fragment" : "class_vtime.read(v1, meta.cls)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [16],
+          "actions" : ["hpfq184"],
+          "base_default_next" : "node_24",
+          "next_tables" : {
+            "hpfq184" : "node_24"
+          },
+          "default_entry" : {
+            "action_id" : 16,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq186",
+          "id" : 14,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 186,
+            "column" : 16,
+            "source_fragment" : "class_vtime.write(meta.cls, meta.deq_rank1)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [15],
+          "actions" : ["hpfq186"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "hpfq186" : null
+          },
+          "default_entry" : {
+            "action_id" : 15,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
         }
       ],
       "action_profiles" : [],
-      "conditionals" : []
+      "conditionals" : [
+        {
+          "name" : "node_19",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 177,
+            "column" : 12,
+            "source_fragment" : "meta.matched == 1"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.matched"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x01"
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_hpfq179"
+        },
+        {
+          "name" : "node_21",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 180,
+            "column" : 16,
+            "source_fragment" : "meta.deq_rank0 > v0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : ">",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.deq_rank0"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v0_1"]
+              }
+            }
+          },
+          "true_next" : "tbl_hpfq181",
+          "false_next" : "tbl_hpfq184"
+        },
+        {
+          "name" : "node_24",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 185,
+            "column" : 16,
+            "source_fragment" : "meta.deq_rank1 > v1"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : ">",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.deq_rank1"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v1_1"]
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_hpfq186"
+        }
+      ]
     }
   ],
   "checksums" : [],

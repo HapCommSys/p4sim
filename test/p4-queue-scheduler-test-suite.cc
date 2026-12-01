@@ -1463,7 +1463,8 @@ class PifoTreeSchedulerTestCase : public TestCase
  * is a PIFO with tail drop: the same random frames of program tree (rank0 0 to
  * 15, a load that drops) through it and through P4PifoScheduler with RankField
  * rank0 and DropPolicy Arriving give the same arrivals (times, frames,
- * enq_qdepth and deq_qdepth) and the same drops.
+ * enq_qdepth and deq_qdepth) and the same drops. It reads no leaf, so it also
+ * runs program pifo, which has none: the burst leaves by rank.
  */
 class PifoTreeOnePifoTestCase : public TestCase
 {
@@ -1526,6 +1527,30 @@ class PifoTreeOnePifoTestCase : public TestCase
                 break;
             }
         }
+
+        // Program pifo has no leaf field
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = "ns3::P4PifoTreeScheduler[Tree=root|RankFields=rank]";
+        Network net = BuildNetwork(o, &arrivals);
+        NS_TEST_EXPECT_MSG_EQ(Join(net.sw->GetV1ModelCore()->GetSchedulerInputFields()),
+                              "|scalars.metadata_t.rank",
+                              "One leaf: no leaf field, the rank");
+        SendBurst(net);
+        Simulator::Stop(MilliSeconds(5));
+        Simulator::Run();
+        std::vector<uint32_t> rest;
+        for (uint32_t k = 1; k < BURST_RANKS.size(); k++)
+        {
+            rest.push_back(k);
+        }
+        std::vector<uint32_t> expected = {0};
+        for (uint32_t k : ByRank(rest, BURST_RANKS))
+        {
+            expected.push_back(k);
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(arrivals)), Str(expected), "Not by rank");
+        Simulator::Destroy();
     }
 };
 

@@ -133,25 +133,33 @@ class with the loosest deadline pays for it. EDF spreads its few misses over the
 classes. Over twelve seeds, the class that missed most missed for 0 to 7.9 % of its
 packets with the PIFO and 14 to 26 % with the FIFO; ns-3.49 gives the same numbers.
 
-`p4-pifo-hpfq` builds its network twice, with the same three UDP flows of 80 Mbps;
-A1 stops after 1 s. The shares of the received bytes (ns-3.39, default arguments):
+`p4-pifo-hpfq` builds its network twice, with the same three UDP flows: A1 at
+120 Mbps, A2 at 60 Mbps, B1 at 80 Mbps (`--rateA1` and so on). Each sends more
+than its share, and A1 and A2 differ, so that class A splits evenly only if node
+`a` is fair. A1 stops after 1 s. The shares of the received bytes (ns-3.39,
+default arguments):
 
 | `p4-pifo-hpfq` | A1 | A2 | B1 | without A1: A2 | B1 |
 |---|--:|--:|--:|--:|--:|
 | flat STFQ, one PIFO, weights 1:1:2 | 25.0 % | 25.0 % | 50.0 % | 33.3 % | 66.7 % |
-| HPFQ, PIFO tree `root(a(a1,a2),b)` | 25.1 % | 24.9 % | 50.0 % | 50.0 % | 50.0 % |
+| HPFQ, PIFO tree `root(a(a1,a2),b)` | 25.0 % | 25.0 % | 50.0 % | 50.0 % | 50.0 % |
+
+Each flow may run at most `MAX_AHEAD` ahead of its class's virtual time, which
+also bounds its class at the root. A bound on the class as well would give the
+class's places in the queue to whichever flow comes first: A1 would get about
+33 % and A2 17 % (measured before this was fixed).
 
 In the tree, the root orders the classes by their start times in the root's virtual
 time, and node `a` orders its flows by their start times in its own. A packet's
 rank at the root says which class goes next, not which packet: the packet that
 leaves may be another one of that class. So the egress takes each node's virtual time,
 the rank the node gave out last, from `DequeueRankFields`. In this example the
-packet's own ranks would do nearly as well (the shares move by less than a point):
-all flows stay backlogged, so their start times follow their own finish times, and
-the virtual time matters only for the limit on running ahead. A flow or class that
-pauses and sends again starts at its node's virtual time, so there it counts more
-(not measured). Over twelve seeds, A1 and A2 get 24.6 to 25.4 % in the
-tree; the other shares stay as in the table, and ns-3.49 gives the same numbers.
+packet's own ranks would do as well (the shares stay the same): all flows stay
+backlogged, so their start times follow their own finish times, and the virtual
+time matters only for the limit on running ahead. A flow or class that pauses and
+sends again starts at its node's virtual time, so there it counts more (not
+measured). Over twelve seeds the tree gives 25.0, 25.0 and 50.0 %, then 49.9 to
+50.1 %; ns-3.49 gives the same numbers.
 
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).

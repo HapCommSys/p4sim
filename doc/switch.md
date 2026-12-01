@@ -207,7 +207,8 @@ p4.SetDeviceAttribute("QueueScheduler",
   `rank3`, from the root down; the tree reads as many as it has levels). In the
   example, `a1` needs `rank0` (the root orders class `a`), `rank1` (`a` orders
   leaf `a1`) and `rank2` (the packets within `a1`); `b` needs `rank0` and `rank1`.
-  The fields are found as `RankField` above.
+  The fields are found as `RankField` above. A tree of one leaf, such as `root`,
+  reads no `LeafField`.
 - The leaves hold the packets, the other nodes references to their children. To
   send, the root gives out its smallest reference, which names a child; that
   child gives out its smallest, and so on down to a leaf, whose smallest packet
@@ -215,15 +216,15 @@ p4.SetDeviceAttribute("QueueScheduler",
 - A reference names a child, not a packet, so the rank that a level above the
   leaf gave out may be another packet's. The switch writes the rank that each
   level gave out into `DequeueRankFields` (one field per level, from the root;
-  default none) before the egress. A program that keeps a virtual time per node
-  (fair queueing) takes it from there.
+  default none) before the egress; a level below the packet's leaf gets 0. A
+  program that keeps a virtual time per node (fair queueing) takes it from there.
 - A tree holds `QueueBufferSize` packets for the whole port; a full tree drops
   the arriving packet, and so does a leaf number that the tree does not have
   (with a warning, once). `GetDrops()` counts both. `enq_qdepth` and
   `deq_qdepth` count the packets in the packet's leaf. The queue commands work as
   with `ns3::P4PifoScheduler`. The tree `root` is `ns3::P4PifoScheduler` with
-  `DropPolicy` `Arriving`; the test suite checks that both send the same frames
-  at the same times.
+  `DropPolicy` `Arriving`, also for a program without a leaf field; the test
+  suite checks that both send the same frames at the same times.
 - Shaping (a node that holds packets back until a time, for rate limits) is not
   there yet.
 

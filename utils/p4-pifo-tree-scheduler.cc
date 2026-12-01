@@ -73,7 +73,8 @@ P4PifoTreeScheduler::GetTypeId()
                           "The field of the P4 program's user metadata that holds the leaf of "
                           "a packet, by its name or its full name in the BMv2 JSON. Empty "
                           "(SetAttribute only: an attribute string of QueueScheduler cannot "
-                          "give an empty value): every packet goes to leaf 0.",
+                          "give an empty value): every packet goes to leaf 0. A tree of one "
+                          "leaf reads no field: the program needs none.",
                           StringValue("leaf"),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_leafField),
                           MakeStringChecker())
@@ -89,7 +90,8 @@ P4PifoTreeScheduler::GetTypeId()
                           "Fields of the user metadata into which the switch writes, before "
                           "the egress, the rank that each level gave out for the packet, from "
                           "the root down, separated by commas (at most one per level; an "
-                          "empty name skips its level). Empty: none.",
+                          "empty name skips its level; a level below the packet's leaf gets "
+                          "0). Empty: none.",
                           StringValue(""),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_dequeueRankFieldsText),
                           MakeStringChecker());
@@ -132,7 +134,9 @@ P4PifoTreeScheduler::Configure(uint32_t switchId, size_t capacity, size_t nbPrio
 std::vector<P4SchedulerField>
 P4PifoTreeScheduler::GetInputFields() const
 {
-    std::vector<P4SchedulerField> fields = {{"LeafField", m_leafField}};
+    // A tree of one leaf needs no leaf: the program may have no such field
+    std::vector<P4SchedulerField> fields = {
+        {"LeafField", m_shape.GetLeaves() > 1 ? m_leafField : ""}};
     for (const std::string& name : m_rankFields)
     {
         fields.push_back({"RankFields", name});

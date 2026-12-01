@@ -19,10 +19,16 @@
 // leaves did not necessarily bring the root's rank that was given out (the root
 // holds references to the classes, not packets), so the switch writes the ranks
 // that the levels gave out into deq_rank0 and deq_rank1 (DequeueRankFields),
-// and the egress takes V0 and V1[class] from them.
-// A class or a flow may run at most MAX_AHEAD ahead of its node's virtual time:
-// the ingress drops a packet that would start later, without advancing any
-// finish time (see stfq.p4).
+// and the egress takes V0 and V1[class] from them; they only move forward, and
+// only for packets of the flow table.
+// A flow may run at most MAX_AHEAD ahead of its class's virtual time: the
+// ingress drops a packet that would start later, without advancing any finish
+// time (see stfq.p4). That also bounds how far a class runs ahead at the root,
+// by the flows in it. A bound on the class itself would let its flows take
+// turns by who comes first, not by their weights: a faster flow would push a
+// slower one out of its share.
+// A packet that is not in the flow table goes to leaf 0 with ranks 0 and does
+// not move the virtual times.
 
 #include <core.p4>
 #include <v1model.p4>
@@ -63,6 +69,7 @@ struct metadata_t {
     bit<32> cls;       // the class: a = 0, b = 1
     bit<64> deq_rank0; // DequeueRankFields: the switch writes them before the egress
     bit<64> deq_rank1;
+    bit<1>  matched;   // the packet's flow is in flow_class
 }
 
 register<bit<64>>(1) root_vtime;   // V0: the rank the root gave out last
@@ -131,6 +138,7 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
         if (!flow_class.apply().hit) {
             return; // leaf 0, ranks 0
         }
+        meta.matched = 1;
         // At the root: the start time of the class
         bit<64> v0;
         root_vtime.read(v0, 0);
@@ -147,7 +155,7 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
         if (start1 < v1) {
             start1 = v1;
         }
-        if (start0 - v0 > MAX_AHEAD || start1 - v1 > MAX_AHEAD) {
+        if (start1 - v1 > MAX_AHEAD) {
             bit<32> n;
             ahead_drops.read(n, flow);
             ahead_drops.write(flow, n + 1);
@@ -166,8 +174,18 @@ control MyEgress(inout headers_t hdr, inout metadata_t meta,
                  inout standard_metadata_t std) {
     apply {
         // The ranks that the root and the packet's class node gave out
-        root_vtime.write(0, meta.deq_rank0);
-        class_vtime.write(meta.cls, meta.deq_rank1);
+        if (meta.matched == 1) {
+            bit<64> v0;
+            root_vtime.read(v0, 0);
+            if (meta.deq_rank0 > v0) {
+                root_vtime.write(0, meta.deq_rank0);
+            }
+            bit<64> v1;
+            class_vtime.read(v1, meta.cls);
+            if (meta.deq_rank1 > v1) {
+                class_vtime.write(meta.cls, meta.deq_rank1);
+            }
+        }
     }
 }
 
