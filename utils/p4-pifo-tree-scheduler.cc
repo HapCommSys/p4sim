@@ -211,6 +211,7 @@ P4PifoTreeScheduler::Enqueue(uint32_t port,
     // ShapingFields: from the switch's clock to simulation time in ns; the two
     // differ by the time the switch started
     const uint64_t now = Now();
+    const uint64_t maxTime = MaxTime();
     Tree::Times times{};
     for (size_t i = 0; i < m_shapingFields.size(); i++)
     {
@@ -218,14 +219,14 @@ P4PifoTreeScheduler::Enqueue(uint32_t port,
         if (time > meta.timestamp)
         {
             uint64_t wait = time - meta.timestamp;
-            times[i] = wait < MAX_TIME - now ? now + wait : MAX_TIME;
-            if (times[i] == MAX_TIME && !m_warnedNever)
+            times[i] = wait < maxTime - now ? now + wait : maxTime;
+            if (times[i] == maxTime && !m_warnedNever)
             {
                 m_warnedNever = true;
                 std::cerr << "P4sim warning: switch " << m_switchId << ": P4PifoTreeScheduler: "
                           << "the shaping time " << time << " (level " << i << ") lies beyond "
-                          << "the end of ns-3's time; such a packet never leaves (warned once)"
-                          << std::endl;
+                          << "the end of ns-3's time and is never reached, so a packet stays "
+                          << "in the queues (warned once)" << std::endl;
             }
         }
     }
@@ -276,6 +277,12 @@ uint64_t
 P4PifoTreeScheduler::Now()
 {
     return static_cast<uint64_t>(Simulator::Now().GetNanoSeconds());
+}
+
+uint64_t
+P4PifoTreeScheduler::MaxTime()
+{
+    return static_cast<uint64_t>(Time::Max().GetNanoSeconds());
 }
 
 size_t

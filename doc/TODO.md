@@ -84,8 +84,9 @@ line (bridge ports only, the old timing model) and gets no more changes.
   VOQ + fabric traffic manager is a path of its own and stays apart.
   - PIFO trees (`ns3::P4PifoTreeScheduler`) schedule (`p4-pifo-hpfq`) and shape
     (`ShapingFields`, `p4-pifo-shaping`: a rate limit per class). Open: an
-    example of a minimum rate (a class gets priority until it has its rate, a
-    tree with a shaped and an unshaped path to the class); the transactions of
+    example of a minimum rate (in the PIFO paper a scheduling transaction, no
+    shaping: the class's rank says whether it is still below its rate, from a
+    token bucket in the ingress); the transactions of
     the parent at the time a shaped element comes out, as in the PIFO paper
     (here all ranks come from the ingress). Not planned: a P4 program per node
     that runs at enqueue and dequeue (as PIFO-TM), one tree shape per port,

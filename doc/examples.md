@@ -166,20 +166,22 @@ measured). Over twelve seeds the tree gives 25.0, 25.0 and 50.0 %, then 49.9 to
 80 Mbps; B1 stops after 1 s. The rates of the Ethernet frames that arrived, in
 Mbps (ns-3.39, default arguments; "sent" is what A1 sent in the same time):
 
-| `p4-pifo-shaping` | A1 | B1 | without B1: A1 | port |
+| `p4-pifo-shaping` | A1 | B1 | without B1: A1 | without B1: port |
 |---|--:|--:|--:|--:|
 | priority (A1 sent 82.9, then 81.3) | 83.0 | 17.0 | 81.3 | 81.3 |
 | priority + shaping, A ≤ 30 Mbps | 30.0 | 70.0 | 30.0 | 30.0 |
 
-Without the limit, A1 gets exactly what it sends: it has priority and sends less
-than the port takes. Its source has random times between the packets (Poisson,
-80 Mbps on average, 83.4 Mbps of frames), so what it sends varies from window to
-window, by about 1 % (0.9 Mbps) for the 8000 packets of a window: 82.9 Mbps in the
-first window and 81.3 in the second with the default seed. A1 does not lose
-anything when B1 stops; over twelve seeds (the default one included) the
-second window gives 81.3 to 85.2 Mbps, and in half of them more than the first. The example therefore
-compares A1 with what it sent, not with 83.4. With the limit, A1 gets exactly
-30.0 Mbps in both windows: the shaper lets its packets go at a fixed rate.
+Without the limit, A1 gets what it sends: it has priority and sends less than
+the port takes (83.0 against 82.9 Mbps in the first window: a few packets that
+were queued at the window's start arrive in it). Its source has random times
+between the packets (Poisson, 80 Mbps on average, 83.4 Mbps of frames), so what
+it sends varies from window to window, by about 1 % (0.9 Mbps) for the 8000
+packets of a window: 82.9 Mbps in the first window and 81.3 in the second with
+the default seed. A1 does not lose anything when B1 stops; over twelve seeds
+(the default one included) the second window gives 81.3 to 85.2 Mbps, and in
+half of them more than the first. The example therefore compares A1 with what it
+sent, not with 83.4. With the limit, A1 gets exactly 30.0 Mbps in both windows:
+the shaper lets its packets go at a fixed rate.
 
 The shaper is `shape0`: the ingress keeps, per class, the time from which the
 class's next packet may go, and moves it on by the packet's length at the limit;

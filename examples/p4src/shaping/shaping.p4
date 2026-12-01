@@ -21,6 +21,9 @@
 // - A packet without a class is dropped: in leaf a without a time, its
 //   reference in the root would let one of class A's waiting packets out
 //   early (a reference names a node, not a packet).
+// The registers count per class, over all ports: the example sends all of a
+// class through one port. A program with a class on several ports would index
+// them by port and class.
 
 #include <core.p4>
 #include <v1model.p4>

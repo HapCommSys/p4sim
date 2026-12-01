@@ -1748,6 +1748,10 @@ class PifoTreeOnePifoTestCase : public TestCase
  * - A shaped class with priority: Tree root(a,b); a's five frames (rank 0)
  *   wait 0, 100, ..., 400 us, b's ten (rank 1) do not wait: a's frame k leaves
  *   no more than a frame of b after its time, and b's fill the gaps in order.
+ * - A lower level: Tree root(a(a1,a2),b); a1's two frames have the smaller rank
+ *   in node a, but their references there wait 500 us (shape1): a2's two frames
+ *   leave first, a1's 500 us later. The same with ShapingFields ",shape1",
+ *   which names no field for level 0.
  */
 class PifoTreeShapingSchedulerTestCase : public TestCase
 {
@@ -1880,6 +1884,29 @@ class PifoTreeShapingSchedulerTestCase : public TestCase
         }
         NS_TEST_EXPECT_MSG_EQ(Str(b), "5 6 7 8 9 10 11 12 13 14 ", "b's frames in their order");
         NS_TEST_EXPECT_MSG_NE(FrameNumbers(a)[1], 1, "b's frames go between a's");
+
+        // A lower level
+        for (const std::string fields : {"shape0,shape1", ",shape1"})
+        {
+            std::vector<TreeFrame> lower;
+            for (int k = 0; k < 2; k++)
+            {
+                lower.push_back({0, {1, 0, 0}, {0, 500 * us, 0}});
+            }
+            for (int k = 0; k < 2; k++)
+            {
+                lower.push_back({1, {1, 5, 0}});
+            }
+            a = Run("ns3::P4PifoTreeScheduler[Tree=root(a(a1,a2),b)|ShapingFields=" + fields + "]",
+                    lower);
+            NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(a)),
+                                  "2 3 0 1 ",
+                                  "a2 passes a1, held in node a (" << fields << ")");
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, 0) - ArrivalUs(a, 2),
+                                      500.0,
+                                      2.0,
+                                      "a1's first frame 500 us after a2's (" << fields << ")");
+        }
     }
 };
 

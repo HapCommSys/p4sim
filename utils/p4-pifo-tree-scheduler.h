@@ -105,11 +105,12 @@ class P4PifoTreeScheduler : public P4QueueScheduler
   private:
     using Tree = PifoTree<PacketPtr>; ///< the tree of a port
 
-    /// The latest time of a waiting element, in ns: the end of ns-3's time
-    static constexpr uint64_t MAX_TIME = static_cast<uint64_t>(INT64_MAX);
-
     /// \return the simulation time in ns, the clock of the trees
     static uint64_t Now();
+
+    /// \return the latest time of a waiting element, in ns: the end of ns-3's
+    ///         time at its resolution
+    static uint64_t MaxTime();
 
     /// \param port a port
     /// \return its tree, created with the default capacity if it has none

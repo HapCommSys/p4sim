@@ -245,7 +245,13 @@ p4.SetDeviceAttribute("QueueScheduler",
 - In [1] the transactions of the parent run when an element comes out of a
   shaper; here the P4 program computes all ranks and times in the ingress, when
   the packet arrives. A rate limit in the ingress spaces the times of a class
-  by the lengths of its packets at the limit (see `shaping.p4`).
+  by the lengths of its packets at the limit (see `shaping.p4`). Two things
+  follow from this and from references that name nodes: an element that waited
+  keeps its place of arrival in its node, so of equal ranks it goes before the
+  elements that came while it waited; and a reference spaced for one packet may
+  let out another, longer packet of the class, a short burst (the limit holds
+  for the bytes exactly when the class sends in its order of arrival, as in
+  `shaping.p4`).
 
 [`p4-pifo-hpfq`](examples.md) runs hierarchical fair queueing [4] in a tree next to
 flat fair queueing in one PIFO: when one flow of a class stops, the tree keeps
