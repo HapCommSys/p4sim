@@ -140,6 +140,7 @@ build_lib(
         utils/p4-traffic-manager.cc
         utils/p4-queue-scheduler.cc
         utils/p4-pifo-scheduler.cc
+        utils/p4-pifo-tree-scheduler.cc
         utils/fattree-topo-helper.cc
         utils/psa_externs/psa_counter.cpp
         utils/psa_externs/psa_hash.cpp
@@ -179,6 +180,8 @@ build_lib(
         utils/p4-queue-scheduler.h
         utils/p4-pifo-queue.h
         utils/p4-pifo-scheduler.h
+        utils/p4-pifo-tree.h
+        utils/p4-pifo-tree-scheduler.h
         utils/p4-traffic-manager.h
         utils/format-utils.h
         utils/register-access-v1model.h
