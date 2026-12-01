@@ -44,6 +44,8 @@ cpp_examples = [
     ("p4-red --ecn=0 --seconds=4", "True", "False"),
     ("p4-pifo-stfq", "True", "False"),
     ("p4-pifo-stfq --scheduler=strict", "True", "False"),
+    ("p4-pifo-las --seconds=1", "True", "False"),
+    ("p4-pifo-edf", "True", "False"),
     ("p4-latency", "True", "False"),
     ("p4-ipv4-animation", "True", "False"),
     ("p4-custom-header-test", "True", "False"),

@@ -30,23 +30,13 @@
  * a third each.
  */
 
-#include "example-check.h"
-
-#include "ns3/applications-module.h"
-#include "ns3/core-module.h"
-#include "ns3/format-utils.h"
-#include "ns3/internet-module.h"
-#include "ns3/network-module.h"
-#include "ns3/p4-core-v1model.h"
-#include "ns3/p4-helper.h"
-#include "ns3/p4-switch-net-device.h"
-#include "ns3/switched-ethernet-channel.h"
-#include "ns3/switched-ethernet-helper.h"
+#include "pifo-example.h"
 
 #include <cmath>
 #include <iomanip>
 
 using namespace ns3;
+using namespace p4sim_example;
 
 NS_LOG_COMPONENT_DEFINE("P4PifoStfq");
 
@@ -57,59 +47,9 @@ namespace
 struct Flow
 {
     uint32_t weight;      ///< its weight in the flow table
-    uint32_t sent{0};     ///< packets sent
+    uint64_t sent{0};     ///< packets sent
     uint64_t rxBytes{0};  ///< bytes received in the measurement window
     uint32_t received{0}; ///< packets received, in all
-};
-
-/// Sends UDP packets of 1000 bytes with random times between them (Poisson arrivals)
-class PoissonSource : public Application
-{
-  public:
-    PoissonSource(const Address& to, DataRate rate, int64_t stream, Flow* flow)
-        : m_to(to),
-          m_meanInterval(rate.CalculateBytesTxTime(PACKET_SIZE)),
-          m_flow(flow),
-          m_interval(CreateObject<ExponentialRandomVariable>())
-    {
-        m_interval->SetStream(stream);
-    }
-
-  private:
-    static constexpr uint32_t PACKET_SIZE = 1000; ///< bytes, UDP payload
-
-    void StartApplication() override
-    {
-        m_socket = Socket::CreateSocket(GetNode(), UdpSocketFactory::GetTypeId());
-        m_socket->Connect(m_to);
-        ScheduleNext();
-    }
-
-    void StopApplication() override
-    {
-        m_next.Cancel();
-        m_socket->Close();
-    }
-
-    void ScheduleNext()
-    {
-        Time wait = Seconds(m_interval->GetValue(m_meanInterval.GetSeconds(), 0));
-        m_next = Simulator::Schedule(wait, &PoissonSource::Send, this);
-    }
-
-    void Send()
-    {
-        m_socket->Send(Create<Packet>(PACKET_SIZE));
-        m_flow->sent++;
-        ScheduleNext();
-    }
-
-    Address m_to;                              ///< destination
-    Time m_meanInterval;                       ///< mean time between two packets
-    Flow* m_flow;                              ///< counts the packets
-    Ptr<ExponentialRandomVariable> m_interval; ///< time between two packets
-    Ptr<Socket> m_socket;                      ///< UDP socket
-    EventId m_next;                            ///< the next packet
 };
 
 /// The measurement window: after the start, until the senders stop
@@ -124,38 +64,6 @@ Received(Flow* flow, Ptr<const Packet> packet, const Address&)
     {
         flow->rxBytes += packet->GetSize();
     }
-}
-
-/// Fills the ARP caches of the hosts with each other's addresses: the P4
-/// program forwards IPv4 only, so ARP requests would go nowhere
-void
-FillArpCaches(const Ipv4InterfaceContainer& interfaces)
-{
-    for (uint32_t i = 0; i < interfaces.GetN(); i++)
-    {
-        auto [ipv4, ifIndex] = interfaces.Get(i);
-        Ptr<ArpCache> cache =
-            DynamicCast<Ipv4L3Protocol>(ipv4)->GetInterface(ifIndex)->GetArpCache();
-        for (uint32_t j = 0; j < interfaces.GetN(); j++)
-        {
-            if (i != j)
-            {
-                ArpCache::Entry* entry = cache->Add(interfaces.GetAddress(j));
-                entry->SetMacAddress(
-                    interfaces.Get(j).first->GetNetDevice(interfaces.Get(j).second)->GetAddress());
-                entry->MarkPermanent();
-            }
-        }
-    }
-}
-
-/// Entry \p index of register \p name of the switch
-uint64_t
-Register(Ptr<P4SwitchNetDevice> sw, const std::string& name, size_t index)
-{
-    bm::Data value;
-    sw->GetCore()->register_read(0, name, index, &value);
-    return value.get<uint64_t>();
 }
 
 } // namespace
@@ -177,36 +85,13 @@ main(int argc, char* argv[])
                     "--scheduler must be pifo or strict");
     bool pifo = scheduler == "pifo";
 
-    std::string p4Dir = GetP4ExamplePath() + "/stfq";
-    NodeContainer hosts;
-    hosts.Create(4);
-    Ptr<Node> switchNode = CreateObject<Node>();
-
-    P4Helper p4;
-    p4.SetDeviceAttribute("JsonPath", StringValue(p4Dir + "/stfq.json"));
-    p4.SetDeviceAttribute("FlowTablePath", StringValue(p4Dir + "/flowtable_0.txt"));
-    p4.SetDeviceAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
-    p4.SetDeviceAttribute(
-        "QueueScheduler",
-        StringValue(pifo ? "ns3::P4PifoScheduler" : "ns3::P4StrictPriorityScheduler"));
-    Ptr<P4SwitchNetDevice> sw = DynamicCast<P4SwitchNetDevice>(p4.Install(switchNode).Get(0));
-
-    SwitchedEthernetHelper eth;
-    eth.SetChannelAttribute("DataRate", StringValue("1Gbps"));
-    eth.SetChannelAttribute("Delay", StringValue("1us"));
-    NetDeviceContainer devices = eth.Install(sw, hosts);
-    // The link to host 3 is the bottleneck
-    sw->GetPortChannel(3)->SetAttribute("DataRate", DataRateValue(DataRate("100Mbps")));
-
-    InternetStackHelper internet;
-    internet.Install(hosts);
-    Ipv4AddressHelper ipv4;
-    ipv4.SetBase("10.1.1.0", "255.255.255.0");
-    Ipv4InterfaceContainer interfaces = ipv4.Assign(devices);
-    FillArpCaches(interfaces);
-
     // The switch loads its flow table now; without PIFOs, the ranks mean nothing
-    sw->Initialize();
+    PifoNetwork net = BuildPifoNetwork(
+        "stfq",
+        4,
+        {scheduler.c_str(), pifo ? "ns3::P4PifoScheduler" : "ns3::P4StrictPriorityScheduler", 0},
+        MicroSeconds(1));
+    Ptr<P4SwitchNetDevice> sw = net.sw;
     if (!pifo)
     {
         sw->GetCore()->mt_clear_entries(0, "MyIngress.flow_weight", false);
@@ -221,15 +106,15 @@ main(int argc, char* argv[])
         uint16_t port = 5000 + f;
         PacketSinkHelper sink("ns3::UdpSocketFactory",
                               InetSocketAddress(Ipv4Address::GetAny(), port));
-        ApplicationContainer sinkApp = sink.Install(hosts.Get(3));
+        ApplicationContainer sinkApp = sink.Install(net.hosts.Get(3));
         sinkApp.Get(0)->TraceConnectWithoutContext("Rx", MakeBoundCallback(&Received, &flows[f]));
 
         Ptr<PoissonSource> source =
-            CreateObject<PoissonSource>(InetSocketAddress(interfaces.GetAddress(3), port),
+            CreateObject<PoissonSource>(InetSocketAddress(net.interfaces.GetAddress(3), port),
                                         DataRate(rate),
                                         f,
-                                        &flows[f]);
-        hosts.Get(f)->AddApplication(source);
+                                        &flows[f].sent);
+        net.hosts.Get(f)->AddApplication(source);
         source->SetStartTime(start);
         source->SetStopTime(start + Seconds(seconds));
     }
@@ -262,15 +147,15 @@ main(int argc, char* argv[])
                   << " %" << std::setw(8) << expected * 100 << " %";
         if (pifo)
         {
-            std::cout << std::setw(18) << Register(sw, "ahead_drops", f);
+            std::cout << std::setw(18) << ReadP4Register(sw, "ahead_drops", f);
             failed |= std::abs(share - expected) > 0.05 * expected;
         }
         std::cout << "\n";
     }
     if (pifo)
     {
-        std::cout << "\nThe PIFO dropped " << sw->GetV1ModelCore()->GetQueueScheduler()->GetDrops()
-                  << " packets; virtual time at the end: " << Register(sw, "virtual_time", 0)
+        std::cout << "\nThe PIFO dropped " << QueueDrops(net)
+                  << " packets; virtual time at the end: " << ReadP4Register(sw, "virtual_time", 0)
                   << "\n";
     }
     Simulator::Destroy();
@@ -278,5 +163,5 @@ main(int argc, char* argv[])
     {
         return 0; // a FIFO: the shares follow the arrival rates
     }
-    return p4sim_example::Check(!failed, "the flows got the shares of their weights, within 5 %");
+    return Check(!failed, "the flows got the shares of their weights, within 5 %");
 }
