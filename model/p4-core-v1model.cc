@@ -20,6 +20,8 @@
 
 #include "ns3/p4-core-v1model.h"
 
+#include "p4-switch-net-device.h"
+
 #include "ns3/boolean.h"
 #include "ns3/data-rate.h"
 #include "ns3/p4-switch-net-device.h"
@@ -29,12 +31,13 @@
 #include "ns3/simulator.h"
 #include "ns3/switched-ethernet-channel.h"
 #include "ns3/uinteger.h"
-#include "p4-switch-net-device.h"
 
 #include <cstdint>
 #include <fstream> // tracing info to file
+#include <json/json.h>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 NS_LOG_COMPONENT_DEFINE("P4CoreV1model");
 
@@ -114,11 +117,11 @@ P4CoreV1model::P4CoreV1model(P4SwitchNetDevice* net_device,
       // InputBuffer takes the capacity of the resubmit/recirculate queue first,
       // then that of the queue for normal packets
       input_buffer(std::make_unique<InputBuffer>(input_buffer_size_high, input_buffer_size_low)),
-      egress_buffer(m_nbEgressThreads,
-                    queue_buffer_size,
-                    EgressThreadMapper(m_nbEgressThreads),
-                    nb_queues_per_port)
+      m_queueBufferSize(queue_buffer_size)
 {
+    // The output queues of simple_switch until SetQueueScheduler() replaces them
+    SetQueueScheduler(CreateObject<P4StrictPriorityScheduler>());
+
     // configure for the switch v1model
     m_thriftCommand = "simple_switch_CLI"; // default thrift command for v1model
     m_enableQueueingMetadata = true;       // enable queueing metadata for v1model
@@ -182,6 +185,8 @@ P4CoreV1model::start_and_return_()
 {
     NS_LOG_FUNCTION("Switch ID: " << m_p4SwitchId << " start");
     CheckQueueingMetadata();
+    ResolveRankField();
+    m_started = true;
 
     // Event-driven scheduler: no periodic polling timer is started here.
     // Dequeue events will be scheduled on-demand by ScheduleEgressIfNeeded()
@@ -192,7 +197,7 @@ P4CoreV1model::start_and_return_()
                                << ", link rate = " << m_linkRateBps << " bps)");
 
     // Construct the VOQ + fabric Traffic Manager now that the ports and link
-    // rate are known.  Opt-in only; the legacy egress_buffer path is unaffected.
+    // rate are known.  Opt-in only; the output queues are unaffected.
     if (m_enableVoqFabric)
     {
         uint32_t nPorts = m_switchNetDevice ? m_switchNetDevice->GetNPorts() : 0u;
@@ -229,6 +234,12 @@ P4CoreV1model::swap_notify_()
 {
     NS_LOG_FUNCTION("p4_switch has been notified of a config swap");
     CheckQueueingMetadata();
+}
+
+void
+P4CoreV1model::ProgramSwapped()
+{
+    ResolveRankField(); // the new program may name it differently
 }
 
 void
@@ -272,7 +283,7 @@ P4CoreV1model::ScheduleEgressIfNeeded(uint32_t port)
     // a future Time if all packets are rate-limited, or Time::Max() if all
     // queues are empty.
     Time now = Simulator::Now();
-    Time nextEligible = egress_buffer.get_next_tp_for_port(port);
+    Time nextEligible = m_queueScheduler->GetNextDequeueTime(port);
 
     if (nextEligible == Time::Max())
     {
@@ -309,21 +320,18 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
         return;
     }
 
-    // Dequeue the next rate-eligible packet for this specific port.
-    // pop_back_for_port() only returns a packet whose QE::send <= Simulator::Now()
-    // and whose queue_id == port, so no port-mismatch can occur.
+    // The queue scheduler picks the next packet of this port that may leave now
     std::unique_ptr<bm::Packet> bm_packet;
     size_t out_port = static_cast<size_t>(port);
-    size_t priority = 0;
+    uint32_t queueId = 0;  // the queue the packet came from
+    size_t queueDepth = 0; // the packets left in that queue
 
-    egress_buffer.pop_back_for_port(port, &priority, &bm_packet);
-
-    if (!bm_packet)
+    if (!m_queueScheduler->Dequeue(port, &bm_packet, &queueId, &queueDepth))
     {
         NS_LOG_DEBUG("Port " << port << ": no eligible packet right now (rate-limited)");
         // Reschedule at the exact moment this port's next packet becomes eligible.
         Time now = Simulator::Now();
-        Time nextEligible = egress_buffer.get_next_tp_for_port(port);
+        Time nextEligible = m_queueScheduler->GetNextDequeueTime(port);
         if (nextEligible != Time::Max() && nextEligible > now)
         {
             Time delay = nextEligible - now;
@@ -351,11 +359,11 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
         uint64_t enq_timestamp = phv->get_field("queueing_metadata.enq_timestamp").get<uint64_t>();
         phv->get_field("queueing_metadata.deq_timedelta").set(GetTimeStamp() - enq_timestamp);
 
-        // priority is the queue the packet came from, as in simple_switch
-        phv->get_field("queueing_metadata.deq_qdepth").set(egress_buffer.size(out_port, priority));
+        // With strict priority, the queue is the packet's priority, as in simple_switch
+        phv->get_field("queueing_metadata.deq_qdepth").set(queueDepth);
         if (phv->has_field("queueing_metadata.qid"))
         {
-            phv->get_field("queueing_metadata.qid").set(priority);
+            phv->get_field("queueing_metadata.qid").set(queueId);
         }
     }
 
@@ -519,7 +527,7 @@ P4CoreV1model::EgressDone(uint32_t port)
 {
     CheckPendingSwap(); // the egress dropped the packet, or it left for ingress
     NoteEgressDrop(port);
-    if (egress_buffer.size(port) > 0)
+    if (m_queueScheduler->GetSize(port) > 0)
     {
         ScheduleEgressIfNeeded(port);
     }
@@ -556,10 +564,10 @@ P4CoreV1model::PortTxComplete(uint32_t port)
                 Simulator::ScheduleNow(&P4CoreV1model::TransmitFromBuffer, this, port);
         }
     }
-    else if (egress_buffer.size(port) > 0)
+    else if (m_queueScheduler->GetSize(port) > 0)
     {
         NS_LOG_DEBUG("Port " << port
-                             << ": PortTxComplete – queued packets remain in egress_buffer,"
+                             << ": PortTxComplete – queued packets remain in the output queues,"
                                 " scheduling next dequeue");
         ScheduleEgressIfNeeded(port);
     }
@@ -840,35 +848,45 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
         }
         NS_LOG_DEBUG("VOQ path: port out of range (in=" << in_port << ", out=" << egress_port
                                                         << ", N=" << n
-                                                        << "); using legacy egress_buffer");
+                                                        << "); using the output queues");
     }
 
     packet->set_egress_port(egress_port);
 
     bm::PHV* phv = packet->get_phv();
 
-    size_t priority = phv->has_field("intrinsic_metadata.priority")
-                          ? phv->get_field("intrinsic_metadata.priority").get<size_t>()
-                          : 0u;
-    if (priority >= m_nbQueuesPerPort)
+    // What the queue scheduler needs to know about the packet
+    P4QueueMetadata meta;
+    meta.priority = phv->has_field("intrinsic_metadata.priority")
+                        ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
+                        : 0u;
+    if (!m_rankField.empty())
     {
-        NS_LOG_ERROR("Priority out of range, dropping packet");
-        return;
+        meta.rank = phv->get_field(m_rankField).get<uint64_t>();
     }
 
     if (m_enableQueueingMetadata)
     {
         phv->get_field("queueing_metadata.enq_timestamp").set(GetTimeStamp());
         phv->get_field("queueing_metadata.enq_qdepth")
-            .set(egress_buffer.size(egress_port, priority));
+            .set(m_queueScheduler->GetEnqueueDepth(egress_port, meta));
     }
 
-    // As in BMv2's simple_switch, priority p goes to queue p, and the queue
-    // with the highest index is served first: priority 7 is the highest.
-    egress_buffer.push_front(egress_port, priority, std::move(packet));
-
-    NS_LOG_DEBUG("Packet enqueued in queue buffer with Port: " << egress_port
-                                                               << ", Priority: " << priority);
+    std::unique_ptr<bm::Packet> pushedOut;
+    if (!m_queueScheduler->Enqueue(egress_port, meta, packet, &pushedOut) || pushedOut)
+    {
+        // A full queue dropped the packet, or a queued one: the switch may hold
+        // no packet now
+        NS_LOG_DEBUG("Port " << egress_port << ": the output queues dropped a packet");
+        pushedOut.reset();
+        packet.reset();
+        CheckPendingSwap();
+    }
+    else
+    {
+        NS_LOG_DEBUG("Packet enqueued in queue buffer with Port: " << egress_port << ", Priority: "
+                                                                   << meta.priority);
+    }
 
     // Event-driven scheduler: trigger a dequeue attempt for this port if it is
     // currently idle and no event is already pending.
@@ -883,7 +901,7 @@ P4CoreV1model::HandleEgressPipeline(size_t workerId)
     bool any_queued = false;
     for (int i = 0; i < SSWITCH_VIRTUAL_QUEUE_NUM_V1MODEL; i++)
     {
-        if (egress_buffer.size(i) > 0)
+        if (m_queueScheduler->GetSize(i) > 0)
         {
             any_queued = true;
             ScheduleEgressIfNeeded(static_cast<uint32_t>(i));
@@ -966,43 +984,37 @@ P4CoreV1model::CopyFieldList(const std::unique_ptr<bm::Packet>& packet,
 int
 P4CoreV1model::SetEgressPriorityQueueDepth(size_t port, size_t priority, const size_t depth_pkts)
 {
-    egress_buffer.set_capacity(port, priority, depth_pkts);
-    return 0;
+    return m_queueScheduler->SetCapacity(port, priority, depth_pkts);
 }
 
 int
 P4CoreV1model::SetEgressQueueDepth(size_t port, const size_t depth_pkts)
 {
-    egress_buffer.set_capacity(port, depth_pkts);
-    return 0;
+    return m_queueScheduler->SetPortCapacity(port, depth_pkts);
 }
 
 int
 P4CoreV1model::SetAllEgressQueueDepths(const size_t depth_pkts)
 {
-    egress_buffer.set_capacity_for_all(depth_pkts);
-    return 0;
+    return m_queueScheduler->SetAllCapacities(depth_pkts);
 }
 
 int
 P4CoreV1model::SetEgressPriorityQueueRate(size_t port, size_t priority, const uint64_t rate_pps)
 {
-    egress_buffer.set_rate(port, priority, rate_pps);
-    return 0;
+    return m_queueScheduler->SetRate(port, priority, rate_pps);
 }
 
 int
 P4CoreV1model::SetEgressQueueRate(size_t port, const uint64_t rate_pps)
 {
-    egress_buffer.set_rate(port, rate_pps);
-    return 0;
+    return m_queueScheduler->SetPortRate(port, rate_pps);
 }
 
 int
 P4CoreV1model::SetAllEgressQueueRates(const uint64_t rate_pps)
 {
-    egress_buffer.set_rate_for_all(rate_pps);
-    return 0;
+    return m_queueScheduler->SetAllRates(rate_pps);
 }
 
 size_t
@@ -1014,13 +1026,128 @@ P4CoreV1model::GetNQueuesPerPort() const
 size_t
 P4CoreV1model::GetEgressPriorityQueueDepth(size_t port, size_t priority) const
 {
-    return egress_buffer.get_capacity(port, priority);
+    return m_queueScheduler->GetCapacity(port, priority);
 }
 
 uint64_t
 P4CoreV1model::GetEgressPriorityQueueRate(size_t port, size_t priority) const
 {
-    return egress_buffer.get_rate(port, priority);
+    return m_queueScheduler->GetRate(port, priority);
+}
+
+void
+P4CoreV1model::SetQueueScheduler(Ptr<P4QueueScheduler> scheduler)
+{
+    NS_LOG_FUNCTION(this << scheduler);
+    NS_ABORT_MSG_IF(!scheduler, "Switch ID " << m_p4SwitchId << ": no queue scheduler");
+    NS_ABORT_MSG_IF(m_started,
+                    "Switch ID " << m_p4SwitchId
+                                 << ": SetQueueScheduler() after the switch has started");
+    scheduler->Configure(m_p4SwitchId, m_queueBufferSize, m_nbQueuesPerPort);
+    m_queueScheduler = scheduler;
+}
+
+Ptr<P4QueueScheduler>
+P4CoreV1model::GetQueueScheduler() const
+{
+    return m_queueScheduler;
+}
+
+const std::string&
+P4CoreV1model::GetRankField() const
+{
+    return m_rankField;
+}
+
+void
+P4CoreV1model::ResolveRankField()
+{
+    m_rankField.clear();
+    std::string name = m_queueScheduler->GetRankFieldName();
+    if (name.empty())
+    {
+        return;
+    }
+    std::string error = FindRankField(get_config(), name, &m_rankField);
+    NS_ABORT_MSG_IF(!error.empty(),
+                    "Switch ID " << m_p4SwitchId << ": "
+                                 << m_queueScheduler->GetInstanceTypeId().GetName() << ": "
+                                 << error);
+    NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": the rank is " << m_rankField);
+}
+
+std::string
+P4CoreV1model::FindRankField(const std::string& config,
+                             const std::string& rankName,
+                             std::string* field)
+{
+    // P4c puts the fields of the user metadata into the header "scalars", named
+    // "<struct type>.<field>" (meta.rank of a struct metadata_t: metadata_t.rank),
+    // next to its temporaries (tmp_0, ...), which have no dot
+    Json::Value root;
+    Json::CharReaderBuilder reader;
+    std::string errors;
+    std::istringstream stream(config);
+    if (!Json::parseFromStream(reader, stream, &root, &errors))
+    {
+        return "cannot read the P4 program: " + errors;
+    }
+    std::string scalarsType;
+    for (const Json::Value& header : root["headers"])
+    {
+        if (header["name"].asString() == "scalars")
+        {
+            scalarsType = header["header_type"].asString();
+        }
+    }
+    std::vector<std::pair<std::string, int>> matches; // name, bits
+    std::string fields;                               // the metadata fields, for the message
+    const std::string suffix = "." + rankName;
+    for (const Json::Value& type : root["header_types"])
+    {
+        if (type["name"].asString() != scalarsType)
+        {
+            continue;
+        }
+        for (const Json::Value& f : type["fields"])
+        {
+            std::string name = f[0].asString();
+            if (name.find('.') == std::string::npos)
+            {
+                continue; // a temporary or padding
+            }
+            fields += (fields.empty() ? "" : ", ") + name;
+            bool endsWith = name.size() > suffix.size() &&
+                            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+            if (name == rankName || endsWith)
+            {
+                matches.emplace_back(name, f[1].asInt());
+            }
+        }
+    }
+    if (matches.empty())
+    {
+        return "the P4 program has no metadata field \"" + rankName +
+               "\" for the rank (RankField); its metadata fields: " +
+               (fields.empty() ? std::string("none") : fields);
+    }
+    if (matches.size() > 1)
+    {
+        std::string names;
+        for (const auto& m : matches)
+        {
+            names += (names.empty() ? "" : ", ") + m.first;
+        }
+        return "several metadata fields match RankField \"" + rankName + "\": " + names +
+               "; give the full name";
+    }
+    if (matches[0].second > 64)
+    {
+        return "the rank field " + matches[0].first + " has " + std::to_string(matches[0].second) +
+               " bits, at most 64";
+    }
+    *field = "scalars." + matches[0].first;
+    return "";
 }
 
 // ---------------------------------------------------------------------------

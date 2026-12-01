@@ -12,7 +12,7 @@ line (bridge ports only, the old timing model) and gets no more changes.
 
 ### Where does a congested switch hold its backlog?
 - **Today.** The backlog builds up in the TM queues between the ingress and the
-  egress (`egress_buffer`, or the VOQs), where scheduling and AQM belong. After
+  egress (the queue scheduler, or the VOQs), where scheduling and AQM belong. After
   the egress, each port has a transfer buffer (`TransferBufferSize` frames): a
   plain FIFO that stands for the hardware port queue. A port takes packets from
   the TM while it is idle or its transfer buffer has room; the buffer never
@@ -78,6 +78,15 @@ line (bridge ports only, the old timing model) and gets no more changes.
     The flow-table file of a PNA switch (`bm_CLI` commands, also in the
     process) does not know the meter externs; `P4RuntimeApi` and `P4Controller`
     do.
+- **Queue schedulers** (`QueueScheduler`, [switch.md](switch.md#queue-schedulers)):
+  v1model only. PSA keeps its own copy of the strict-priority queues
+  (`P4CorePsa::egress_buffer`); proposal: give it a `P4QueueScheduler` too. The
+  VOQ + fabric traffic manager is a path of its own and stays apart.
+  - Next for PIFOs: more rank examples (LAS, EDF, and the approximations SP-PIFO
+    and AIFO on priority queues), then PIFO trees for hierarchical scheduling,
+    which need a rank per level (`P4QueueMetadata` holds one).
+  - A `P4QueueDisc` (P4 in an ns-3 queue disc, for NICs and hosts) waits for a
+    test with a P4 SmartNIC.
 - **The pipeline core** (`P4SwitchArch` 3) ignores `mcast_grp`, clones,
   resubmit and recirculation: a v1model program that floods (L2 learning, for
   example) sends nothing. It warns on stderr, once per switch for each of them.

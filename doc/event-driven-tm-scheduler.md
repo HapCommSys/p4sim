@@ -8,7 +8,9 @@ This document describes the default egress path of v1model and PSA, and the
 output queues of PNA. With `EnableVoqFabric`, a v1model switch sends its packets
 through the traffic manager instead; see [traffic-manager.md](traffic-manager.md).
 
-The egress queues (`NSQueueingLogicPriRL`) are per port and per priority. As in
+The egress queues of v1model are a queue scheduler (`QueueScheduler`,
+[switch.md](switch.md#queue-schedulers)). Its default, `P4StrictPriorityScheduler`,
+and the queues of PSA (`NSQueueingLogicPriRL`) are per port and per priority. As in
 BMv2, a queue has no rate limit unless one is set (`set_queue_rate`,
 `SetEgressQueueRate()`); then a packet leaves only when the time since the
 previous one satisfies the rate. `SwitchRate` limits the ingress instead.
@@ -52,13 +54,16 @@ core calls `PortTxComplete()` itself at once, so that the port is not left busy.
 **`ScheduleEgressIfNeeded(port)`**, called from `Enqueue()`, `PortTxComplete()`
 and after a frame is sent or buffered: returns if the port can take no packet (it
 is busy and its transfer buffer is full). Otherwise it cancels a pending dequeue
-of this port, asks `get_next_tp_for_port(port)` for the earliest time a packet of
-this port may leave, and schedules `EventDrivenEgressDequeue(port)` for then.
+of this port, asks the queues for the earliest time a packet of this port may
+leave (`GetNextDequeueTime(port)` of the queue scheduler; PSA:
+`get_next_tp_for_port(port)`), and schedules `EventDrivenEgressDequeue(port)` for
+then.
 
 **`EventDrivenEgressDequeue(port)`**:
 1. Returns if the port can take no packet; `PortTxComplete()` will retry.
-2. Takes one rate-eligible packet with `pop_back_for_port(port)`. If there is
-   none, it reschedules itself at the next eligible time.
+2. Takes one packet that may leave now (`Dequeue(port)`; PSA:
+   `pop_back_for_port(port)`). If there is none, it reschedules itself at the
+   next eligible time.
 3. Runs the egress pipeline (MAU, deparser, clone, recirculate).
 4. `SendOrBuffer()`: appends the frame to the port's transfer buffer and, if the
    port is free, marks it busy and sends the oldest frame with `SendNs3Packet()`;
@@ -107,6 +112,9 @@ path uses it as the traffic manager's `PortRate`; the default path only logs it.
 - **Clones and recirculation.** Egress clones go through `Enqueue()`, like any
   packet. A recirculated packet goes back to the ingress input buffer
   (`AdmitToIngress()`), and `EgressDone()` lets the port take its next packet.
+The last two properties describe strict priority, the default (a v1model switch
+with another `QueueScheduler` follows that scheduler's rules):
+
 - **Queue rates.** `push_front()` stamps each packet with
   `send = max(now, prev_send + 1/rate)`, and `pop_back_for_port()` takes a packet
   only when `send <= now`: a leaky bucket without bursts.
@@ -131,4 +139,5 @@ the port is free, and the same port-TX-done callback calls `PortTxComplete(port)
 | `model/p4-core-psa.cc` / `.h` | The same for PSA |
 | `model/p4-nic-pna.cc` / `.h` | PNA: `ScheduleTxIfNeeded()`, `PortTxComplete()` |
 | `model/p4-switch-net-device.cc` / `.h` | `TransmitOn()`, `PortTransmitEnd()`, `SetPortTxDoneCallback()` |
+| `utils/p4-queue-scheduler.h` / `.cc` | `P4QueueScheduler`, the interface of the v1model output queues, and `P4StrictPriorityScheduler` |
 | `utils/p4-queue.h` | `NSQueueingLogicPriRL`: `get_next_tp_for_port()`, `pop_back_for_port()` |
