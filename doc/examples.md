@@ -54,6 +54,7 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-pifo-stfq` | Programmable scheduling (`QueueScheduler` `ns3::P4PifoScheduler`) [13]: the ingress computes the ranks of start-time fair queueing [14], weights 1:1:2 from the flow table, and three UDP flows of 60 Mbps share a 100 Mbps port 25:25:50 %. `--scheduler=strict` serves one FIFO instead: about a third each | v1model | switched Ethernet | `stfq` |
 | `p4-pifo-las` | Least attained service [15]: the rank of a packet is the bytes its TCP flow sent before it, so short flows pass two long ones without the switch knowing flow sizes. Four switches side by side with the same flows: FIFO, SP-PIFO [16] and AIFO [17] (the same ranks on a switch without PIFOs) and the PIFO; it prints the flow completion times of the short flows | v1model | switched Ethernet | `las`, `pifo_approx` |
 | `p4-pifo-edf` | Earliest deadline first: the rank is the arrival time plus the deadline of the packet's class (1, 2 and 4 ms, from the flow table); three UDP flows keep a 100 Mbps port 94 % busy. FIFO, SP-PIFO, AIFO and PIFO side by side; the egress counts the packets that waited longer than their deadline | v1model | switched Ethernet | `edf`, `pifo_approx` |
+| `p4-pifo-hpfq` | Hierarchical fair queueing [18] with a PIFO tree (`QueueScheduler` `ns3::P4PifoTreeScheduler`, `root(a(a1,a2),b)`): classes A and B share a 100 Mbps port 1:1, flows A1 and A2 share class A 1:1; the ingress computes a rank per level and the egress keeps a virtual time per node. Next to it, flat STFQ with weights 1:1:2. Both give 25:25:50 %; when A1 stops, flat STFQ gives B1 two thirds, the tree keeps half for class A | v1model | switched Ethernet | `hpfq`, `stfq` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
@@ -132,6 +133,34 @@ class with the loosest deadline pays for it. EDF spreads its few misses over the
 classes. Over twelve seeds, the class that missed most missed for 0 to 7.9 % of its
 packets with the PIFO and 14 to 26 % with the FIFO; ns-3.49 gives the same numbers.
 
+`p4-pifo-hpfq` builds its network twice, with the same three UDP flows: A1 at
+120 Mbps, A2 at 60 Mbps, B1 at 80 Mbps (`--rateA1` and so on). Each sends more
+than its share, and A1 and A2 differ, so that class A splits evenly only if node
+`a` is fair. A1 stops after 1 s. The shares of the received bytes (ns-3.39,
+default arguments):
+
+| `p4-pifo-hpfq` | A1 | A2 | B1 | without A1: A2 | B1 |
+|---|--:|--:|--:|--:|--:|
+| flat STFQ, one PIFO, weights 1:1:2 | 25.0 % | 25.0 % | 50.0 % | 33.3 % | 66.7 % |
+| HPFQ, PIFO tree `root(a(a1,a2),b)` | 25.0 % | 25.0 % | 50.0 % | 50.0 % | 50.0 % |
+
+Each flow may run at most `MAX_AHEAD` ahead of its class's virtual time, which
+also bounds its class at the root. A bound on the class as well would give the
+class's places in the queue to whichever flow comes first: A1 would get about
+33 % and A2 17 % (measured before this was fixed).
+
+In the tree, the root orders the classes by their start times in the root's virtual
+time, and node `a` orders its flows by their start times in its own. A packet's
+rank at the root says which class goes next, not which packet: the packet that
+leaves may be another one of that class. So the egress takes each node's virtual time,
+the rank the node gave out last, from `DequeueRankFields`. In this example the
+packet's own ranks would do as well (the shares stay the same): all flows stay
+backlogged, so their start times follow their own finish times, and the virtual
+time matters only for the limit on running ahead. A flow or class that pauses and
+sends again starts at its node's virtual time, so there it counts more (not
+measured). Over twelve seeds the tree gives 25.0, 25.0 and 50.0 %, then 49.9 to
+50.1 %; ns-3.49 gives the same numbers.
+
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).
 
@@ -179,3 +208,5 @@ in `examples/CMakeLists.txt`, and a line in `test/examples-to-run.py`.
 16. R. Alcoz, A. Dietmüller, L. Vanbever: SP-PIFO: Approximating Push-In First-Out
     Behaviors using Strict-Priority Queues. USENIX NSDI 2020
 17. Z. Yu et al.: Programmable Packet Scheduling with a Single Queue. ACM SIGCOMM 2021
+18. J. C. R. Bennett, H. Zhang: Hierarchical Packet Fair Queueing Algorithms. IEEE/ACM
+    Transactions on Networking, 1997

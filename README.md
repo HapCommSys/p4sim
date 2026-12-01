@@ -131,7 +131,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | `QueueBufferSize` | Each output queue, in packets: per port and priority (v1model, PSA), or per port (PNA) |
 | `TransferBufferSize` | Frames a port holds after the egress pipeline, besides the one it sends (the hardware port queue); 0 (default) = none. v1model and PSA, not with `EnableVoqFabric` |
 | `EnableVoqFabric` | v1model: use the VOQ + fabric traffic manager instead of the output queues ([doc/traffic-manager.md](doc/traffic-manager.md)) |
-| `QueueScheduler` | v1model: the output queues and the scheduler that picks the next packet of a port, by type and attributes; default `ns3::P4StrictPriorityScheduler`, eight priority queues per port as in BMv2; `ns3::P4PifoScheduler`, one PIFO per port that sends the smallest rank first, a rank that the P4 program computes ([doc/switch.md](doc/switch.md#queue-schedulers)) |
+| `QueueScheduler` | v1model: the output queues and the scheduler that picks the next packet of a port, by type and attributes; default `ns3::P4StrictPriorityScheduler`, eight priority queues per port as in BMv2; `ns3::P4PifoScheduler`, one PIFO per port that sends the smallest rank first, a rank that the P4 program computes; `ns3::P4PifoTreeScheduler`, a PIFO tree per port for hierarchical scheduling ([doc/switch.md](doc/switch.md#queue-schedulers)) |
 | `EnableSwap` | Allow swapping the P4 program at run time (`load_new_config` and `swap_configs` of the runtime CLI, or `P4Controller`). The swap waits until the switch holds no packet (PNA: except those in its output queues) |
 | `BmLogLevel` | Level of the BMv2 pipeline log in `/tmp/bmv2-<thrift port>-pipeline.log.txt`, `trace` to `off`. `off` (default) writes none; `trace` logs every step of every packet, which helps to debug a P4 program but slows the simulation down |
 | `ThriftPort` | Thrift port of the runtime CLI; its server starts with `StartThriftServer` or when a runtime CLI first runs on the switch. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
@@ -160,7 +160,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 
 ## Examples
 
-[doc/examples.md](doc/examples.md) describes all 38 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
+[doc/examples.md](doc/examples.md) describes all 39 examples, and [doc/tutorials.md](doc/tutorials.md) maps the exercises of [p4lang/tutorials](https://github.com/p4lang/tutorials) to them. A selection:
 
 | Example | Description |
 |---|---|
@@ -182,6 +182,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | `p4-codel`, `p4-red` | Active queue management in the egress, as programmable switches do it: CoDel, and RED with ECN |
 | `p4-pifo-stfq` | Programmable scheduling: the P4 program computes the ranks of weighted fair queueing (STFQ), and a PIFO per port serves them |
 | `p4-pifo-las`, `p4-pifo-edf` | Ranks for short flows first (LAS) and for deadlines (EDF): a PIFO side by side with SP-PIFO and AIFO, which serve the same ranks on a switch without PIFOs |
+| `p4-pifo-hpfq` | Hierarchical fair queueing with a PIFO tree: classes keep their share when a flow of theirs stops, unlike flat fair queueing |
 | `p4-voq-fabric-throughput` | Throughput of the VOQ + fabric traffic manager |
 
 The [paper](https://dl.acm.org/doi/10.1145/3747204.3747210) evaluates P4sim with tunnelling (a custom header) and load balancing over several paths.

@@ -186,12 +186,72 @@ ways to serve the same ranks on a switch without PIFOs, side by side:
 Both are P4 controls that a program applies after it has computed the rank and
 the egress port; `las.p4` and `edf.p4` include them.
 
+### PIFO trees: hierarchical scheduling
+
+One PIFO orders all packets of a port by one rank. Hierarchical policies, such
+as sharing a port between classes and each class between its flows, need a PIFO
+tree [1]: `ns3::P4PifoTreeScheduler` gives each port a tree of PIFOs.
+
+```cpp
+p4.SetDeviceAttribute("QueueScheduler",
+                      StringValue("ns3::P4PifoTreeScheduler[Tree=root(a(a1,a2),b)|"
+                                  "DequeueRankFields=deq_rank0,deq_rank1]"));
+```
+
+- `Tree` (default `root`, a single PIFO) is the shape: a node name, then its
+  children in parentheses, separated by commas; at most 4 levels. The leaves are
+  numbered in the order of the text: `a1` = 0, `a2` = 1, `b` = 2. Leaves may sit
+  at different depths. No spaces in the attribute string: ns-3 stops on them.
+- The P4 program writes the packet's leaf into `LeafField` (default `leaf`) and a
+  rank per level on the path to that leaf into `RankFields` (default `rank0` to
+  `rank3`, from the root down; the tree reads as many as it has levels). In the
+  example, `a1` needs `rank0` (the root orders class `a`), `rank1` (`a` orders
+  leaf `a1`) and `rank2` (the packets within `a1`); `b` needs `rank0` and `rank1`.
+  The fields are found as `RankField` above. A tree of one leaf, such as `root`,
+  reads no `LeafField`.
+- The leaves hold the packets, the other nodes references to their children. To
+  send, the root gives out its smallest reference, which names a child; that
+  child gives out its smallest, and so on down to a leaf, whose smallest packet
+  leaves. Of equal ranks, the earlier one goes first.
+- A reference names a child, not a packet, so the rank that a level above the
+  leaf gave out may be another packet's. The switch writes the rank that each
+  level gave out into `DequeueRankFields` (one field per level, from the root;
+  default none) before the egress; a level below the packet's leaf gets 0. A
+  program that keeps a virtual time per node (fair queueing) takes it from there.
+- A tree holds `QueueBufferSize` packets for the whole port; a full tree drops
+  the arriving packet, and so does a leaf number that the tree does not have
+  (with a warning, once). `GetDrops()` counts both. `enq_qdepth` and
+  `deq_qdepth` count the packets in the packet's leaf. The queue commands work as
+  with `ns3::P4PifoScheduler`. The tree `root` is `ns3::P4PifoScheduler` with
+  `DropPolicy` `Arriving`, also for a program without a leaf field; the test
+  suite checks that both send the same frames at the same times.
+- Shaping (a node that holds packets back until a time, for rate limits) is not
+  there yet.
+
+[`p4-pifo-hpfq`](examples.md) runs hierarchical fair queueing [4] in a tree next to
+flat fair queueing in one PIFO: when one flow of a class stops, the tree keeps
+its share in the class.
+
+PIFO trees come from the hardware design of the PIFO paper [1] and later
+hardware, such as BMW-Tree [5], and NIC schedulers such as Loom [6]. The traffic
+managers of today's programmable switches (Tofino, for example) have no PIFO
+trees: their hierarchical scheduling is fixed function, a few queues per port
+with priorities, weights and shapers. SP-PIFO and AIFO above are what such
+switches can do. The trees model programmable traffic managers of research
+hardware and NICs.
+
 [1] A. Sivaraman et al., "Programmable Packet Scheduling at Line Rate", ACM
 SIGCOMM 2016.
 [2] R. Alcoz, A. Dietmüller, L. Vanbever, "SP-PIFO: Approximating Push-In
 First-Out Behaviors using Strict-Priority Queues", USENIX NSDI 2020.
 [3] Z. Yu et al., "Programmable Packet Scheduling with a Single Queue", ACM
 SIGCOMM 2021.
+[4] J. C. R. Bennett, H. Zhang, "Hierarchical Packet Fair Queueing Algorithms",
+IEEE/ACM Transactions on Networking 5(5), 1997.
+[5] R. Yao et al., "BMW Tree: Large-scale, High-throughput and Modular PIFO
+Implementation using Balanced Multi-Way Sorting Tree", ACM SIGCOMM 2023.
+[6] B. Stephens, A. Akella, M. Swift, "Loom: Flexible and Efficient NIC Packet
+Scheduling", USENIX NSDI 2019.
 
 ## Time and random numbers in the P4 program
 

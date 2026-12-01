@@ -25,6 +25,14 @@
  *   PIFOs, and a program swap to a program with another rank field.
  * - A scheduler's input fields reach it, and its output fields reach the egress
  *   (program p4src/pifo/fields).
+ * - PifoTreeShape and PifoTree alone: the text of a tree, the order of a tree,
+ *   the ranks that the levels give out, drops; random operations against a
+ *   plain reference; a tree of one node is a PIFO with tail drop.
+ * - P4PifoTreeScheduler (program p4src/pifo/tree, which takes the leaf and the
+ *   ranks from a header of the frame and writes back what the egress saw): the
+ *   order of the reference, enq_qdepth and deq_qdepth of the leaf,
+ *   the ranks that the levels gave out, full trees and missing leaves; the tree
+ *   "root" sends the same frames at the same times as P4PifoScheduler.
  */
 
 #include "ns3/core-module.h"
@@ -33,6 +41,8 @@
 #include "ns3/p4-core-v1model.h"
 #include "ns3/p4-pifo-queue.h"
 #include "ns3/p4-pifo-scheduler.h"
+#include "ns3/p4-pifo-tree-scheduler.h"
+#include "ns3/p4-pifo-tree.h"
 #include "ns3/p4-queue-scheduler.h"
 #include "ns3/p4-switch-core.h"
 #include "ns3/p4-switch-net-device.h"
@@ -41,7 +51,9 @@
 #include "ns3/test.h"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <tuple>
 #include <vector>
@@ -64,6 +76,8 @@ struct Arrival
     uint32_t enqDepth; ///< enq_qdepth, from its source address (program pifo)
     uint32_t deqDepth; ///< deq_qdepth, from its source address (program pifo)
     uint64_t source;   ///< its source address
+    /// The first 12 bytes after the Ethernet header (program tree: its header)
+    std::array<uint8_t, 12> payload;
 
     /// \param o another arrival
     /// \return the same time, frame and queue depths
@@ -87,13 +101,18 @@ Record(std::vector<Arrival>* arrivals, Ptr<const Packet> frame)
     {
         src = (src << 8) | b;
     }
+    std::array<uint8_t, 12> payload{};
+    Ptr<Packet> copy = frame->Copy();
+    copy->RemoveHeader(eth);
+    copy->CopyData(payload.data(), payload.size());
     // Program pifo: 5w0 ++ enq_qdepth (19 bits) ++ 5w0 ++ deq_qdepth (19 bits)
     arrivals->push_back({Simulator::Now(),
                          eth.GetLengthType(),
                          frame->GetSize(),
                          static_cast<uint32_t>((src >> 24) & 0x7FFFF),
                          static_cast<uint32_t>(src & 0x7FFFF),
-                         src});
+                         src,
+                         payload});
 }
 
 /// The settings of a network
@@ -322,6 +341,115 @@ class FieldsTestScheduler : public P4PifoScheduler
 };
 
 NS_OBJECT_ENSURE_REGISTERED(FieldsTestScheduler);
+
+/// The ranks of a PIFO tree, by level
+using TreeRanks = PifoTree<int>::Ranks;
+
+/// A PIFO tree done the plain way, the reference of the tree tests: each node a
+/// list, the smallest (rank, arrival) found by a linear search
+class NaiveTree
+{
+  public:
+    /// \param shape the shape
+    /// \param capacity the items it holds at most
+    NaiveTree(const PifoTreeShape& shape, size_t capacity)
+        : m_shape(shape),
+          m_nodes(shape.GetNodes()),
+          m_capacity(capacity)
+    {
+    }
+
+    /// \param leaf the leaf
+    /// \param ranks the ranks by level
+    /// \param item the item
+    /// \return false if full or the leaf does not exist
+    bool Push(uint32_t leaf, const TreeRanks& ranks, int item)
+    {
+        if (leaf >= m_shape.GetLeaves() || m_size >= m_capacity)
+        {
+            return false;
+        }
+        uint64_t arrival = m_arrivals++;
+        auto node = static_cast<int>(m_shape.GetLeafNode(leaf));
+        m_nodes[node].push_back({ranks[m_shape.GetNode(node).depth], arrival, -1, item});
+        for (int p = m_shape.GetNode(node).parent; p >= 0; node = p, p = m_shape.GetNode(p).parent)
+        {
+            m_nodes[p].push_back({ranks[m_shape.GetNode(p).depth], arrival, node, 0});
+        }
+        m_size++;
+        return true;
+    }
+
+    /// \param item gets the item
+    /// \param leaf gets its leaf
+    /// \param popped gets the rank that each level on the path gave out
+    /// \return false if empty
+    bool Pop(int* item, uint32_t* leaf, TreeRanks* popped)
+    {
+        if (m_size == 0)
+        {
+            return false;
+        }
+        int node = 0;
+        while (true)
+        {
+            std::vector<Element>& v = m_nodes[node];
+            size_t best = 0;
+            for (size_t i = 1; i < v.size(); i++)
+            {
+                if (std::tie(v[i].rank, v[i].arrival) < std::tie(v[best].rank, v[best].arrival))
+                {
+                    best = i;
+                }
+            }
+            Element e = v[best];
+            v.erase(v.begin() + static_cast<std::ptrdiff_t>(best));
+            (*popped)[m_shape.GetNode(node).depth] = e.rank;
+            if (e.child < 0)
+            {
+                *item = e.item;
+                *leaf = static_cast<uint32_t>(m_shape.GetNode(node).leaf);
+                m_size--;
+                return true;
+            }
+            node = e.child;
+        }
+    }
+
+    /// \param leaf a leaf
+    /// \return the items in it
+    size_t LeafSize(uint32_t leaf) const
+    {
+        return m_nodes[m_shape.GetLeafNode(leaf)].size();
+    }
+
+  private:
+    /// An element of a node: an item (leaf) or a reference to a child
+    struct Element
+    {
+        uint64_t rank;    ///< its rank
+        uint64_t arrival; ///< the place in the order of arrival
+        int child;        ///< the child it names; -1 for an item
+        int item;         ///< the item
+    };
+
+    PifoTreeShape m_shape;                     ///< the shape
+    std::vector<std::vector<Element>> m_nodes; ///< by node
+    size_t m_capacity;                         ///< items at most
+    size_t m_size{0};                          ///< items in the tree
+    uint64_t m_arrivals{0};                    ///< items pushed so far
+};
+
+/// \param text a tree that parses
+/// \return its shape
+PifoTreeShape
+Shape(const std::string& text)
+{
+    PifoTreeShape shape;
+    std::string error;
+    NS_ABORT_MSG_IF(!PifoTreeShape::Parse(text, &shape, &error), text << ": " << error);
+    return shape;
+}
 
 } // namespace
 
@@ -938,6 +1066,496 @@ class SchedulerFieldsTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * PifoTreeShape: the leaves in the order of the text, depths and levels, spaces,
+ * the text without them; texts that are no tree, with the reason.
+ */
+class PifoTreeShapeTestCase : public TestCase
+{
+  public:
+    PifoTreeShapeTestCase()
+        : TestCase("PifoTreeShape: the text of a tree, or why it is none")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        PifoTreeShape s;
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(PifoTreeShape::Parse("root", &s, &error), true, error);
+        NS_TEST_EXPECT_MSG_EQ(s.GetNodes() + s.GetLeaves() + s.GetLevels(), 3, "One node");
+        NS_TEST_ASSERT_MSG_EQ(PifoTreeShape::Parse(" root ( a ( f0 , f1 ) , b ) ", &s, &error),
+                              true,
+                              error);
+        NS_TEST_EXPECT_MSG_EQ(s.GetNodes(), 5, "Nodes");
+        NS_TEST_EXPECT_MSG_EQ(s.GetLeaves(), 3, "Leaves");
+        NS_TEST_EXPECT_MSG_EQ(s.GetLevels(), 3, "Levels");
+        NS_TEST_EXPECT_MSG_EQ(s.ToString(), "root(a(f0,f1),b)", "As text");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(0)).name, "f0", "Leaf 0");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(1)).name, "f1", "Leaf 1");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(2)).name, "b", "Leaf 2");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(2)).depth, 1, "The depth of b");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(1)).depth, 2, "The depth of f1");
+        NS_TEST_EXPECT_MSG_EQ(s.GetNode(s.GetLeafNode(1)).parent, 1, "The parent of f1: a");
+        bool fourLevels = PifoTreeShape::Parse("r(a(b(c)))", &s, &error) && s.GetLevels() == 4;
+        NS_TEST_EXPECT_MSG_EQ(fourLevels, true, "Four levels");
+        const std::pair<const char*, const char*> bad[] = {
+            {"", "a node name expected at position 0"},
+            {"root(", "a node name expected at position 5"},
+            {"root()", "a node name expected at position 5"},
+            {"root(a,,b)", "a node name expected at position 7"},
+            {"root(a)x", "unexpected 'x' at position 7"},
+            {"(a)", "a node name expected at position 0"},
+            {"root(a,a)", "node name 'a' appears twice"},
+            {"r(a(b(c(d))))", "node 'd' is deeper than 4 levels allow"},
+            {"root(a b)", "')' expected at position 7"},
+            {"ro-ot", "unexpected '-' at position 2"},
+        };
+        for (const auto& [text, reason] : bad)
+        {
+            error.clear();
+            NS_TEST_EXPECT_MSG_EQ(PifoTreeShape::Parse(text, &s, &error), false, text);
+            NS_TEST_EXPECT_MSG_EQ(error, reason, "Why \"" << text << "\" is no tree");
+        }
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * PifoTree alone, with numbers as items: a level above the leaf gives out a rank
+ * of another item; the order of a two-class tree; a full tree drops the
+ * arriving item; a missing leaf is refused without a drop count; a tree of one
+ * node is a PIFO with tail drop (PifoQueues, ARRIVING).
+ */
+class PifoTreeTestCase : public TestCase
+{
+  public:
+    PifoTreeTestCase()
+        : TestCase("PifoTree: order, the ranks the levels give out, drops, one node is a PIFO")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        int item = 0;
+        uint32_t leaf = 0;
+        TreeRanks popped{};
+
+        // Root(A(x,y)): p1 (leaf x) with ranks 10, 5 and p2 (leaf y) with 12, 1. The
+        // root gives out its smallest reference, p1's 10, which names A; A gives out
+        // p2's 1, so p2 leaves, with the root's rank of p1
+        PifoTree<int> t(Shape("root(A(x,y))"), 10);
+        int p1 = 1;
+        int p2 = 2;
+        NS_TEST_ASSERT_MSG_EQ(t.Push(0, TreeRanks{10, 5, 0}, p1), true, "Push p1");
+        NS_TEST_ASSERT_MSG_EQ(t.Push(1, TreeRanks{12, 1, 7}, p2), true, "Push p2");
+        NS_TEST_ASSERT_MSG_EQ(t.Pop(&item, &leaf, &popped), true, "Pop");
+        NS_TEST_EXPECT_MSG_EQ(item, 2, "p2 leaves first");
+        NS_TEST_EXPECT_MSG_EQ(leaf, 1, "From leaf y");
+        NS_TEST_EXPECT_MSG_EQ(popped[0], 10, "The root gave out p1's rank");
+        NS_TEST_EXPECT_MSG_EQ(popped[1], 1, "A gave out p2's rank");
+        NS_TEST_EXPECT_MSG_EQ(popped[2], 7, "Leaf y gave out p2's rank");
+
+        // Two classes: the root alternates them by its ranks, each class sends by
+        // its own ranks
+        PifoTree<int> hpfq(Shape("root(A,B)"), 100);
+        for (int i = 0; i < 4; i++)
+        {
+            int a = 10 + i;
+            hpfq.Push(0, TreeRanks{uint64_t(2 * i), uint64_t(3 - i)}, a);
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            int b = 20 + i;
+            hpfq.Push(1, TreeRanks{uint64_t(2 * i + 1), uint64_t(i)}, b);
+        }
+        std::vector<uint32_t> order;
+        while (hpfq.Pop(&item, &leaf, &popped))
+        {
+            order.push_back(item);
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(order), "13 20 12 21 11 10 ", "The order of two classes");
+
+        // Capacity 2: the arriving item is dropped; a missing leaf is no drop
+        PifoTree<int> full(Shape("root(A,B)"), 2);
+        int x = 1;
+        int y = 2;
+        int z = 3;
+        bool filled = full.Push(0, TreeRanks{5, 5}, x) && full.Push(1, TreeRanks{9, 9}, y);
+        NS_TEST_EXPECT_MSG_EQ(filled, true, "Fill");
+        NS_TEST_EXPECT_MSG_EQ(full.Push(0, TreeRanks{0, 0}, z), false, "Full");
+        NS_TEST_EXPECT_MSG_EQ(full.GetDrops(), 1, "The drop is counted");
+        NS_TEST_EXPECT_MSG_EQ(full.Push(2, TreeRanks{0, 0}, z), false, "No leaf 2");
+        NS_TEST_EXPECT_MSG_EQ(full.GetDrops(), 1, "Not counted as a drop");
+        full.SetCapacity(3);
+        NS_TEST_EXPECT_MSG_EQ(full.Push(0, TreeRanks{0, 0}, z), true, "Room again");
+        NS_TEST_EXPECT_MSG_EQ(full.LeafSize(0), 2, "Leaf A");
+        std::string why;
+        NS_TEST_EXPECT_MSG_EQ(full.CheckInvariant(&why), true, why);
+
+        // One node, against PifoQueues with tail drop
+        PifoTree<int> one(Shape("root"), 16);
+        PifoQueues<int> pifo(16, PifoQueues<int>::DropPolicy::ARRIVING);
+        std::mt19937_64 rng(7);
+        for (int op = 0; op < 20000; op++)
+        {
+            if (rng() % 2)
+            {
+                uint64_t rank = rng() % 50;
+                int a = op;
+                int b = op;
+                int out = -1;
+                bool pushed = one.Push(0, TreeRanks{rank}, a);
+                NS_TEST_ASSERT_MSG_EQ(pushed, pifo.Push(3, rank, b, &out), "Push " << op);
+            }
+            else
+            {
+                int a = -1;
+                int b = -1;
+                uint64_t rank = 0;
+                bool popped1 = one.Pop(&a, &leaf, &popped);
+                NS_TEST_ASSERT_MSG_EQ(popped1, pifo.Pop(3, &b, &rank), "Pop " << op);
+                NS_TEST_ASSERT_MSG_EQ(a, b, "Item of pop " << op);
+                uint64_t treeRank = popped1 ? popped[0] : 0;
+                NS_TEST_ASSERT_MSG_EQ(treeRank, (popped1 ? rank : 0), "Rank " << op);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(one.GetDrops(), pifo.GetDrops(3), "Drops");
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * PifoTree against NaiveTree: random pushes (some to a missing leaf) and pops on
+ * four shapes and random capacities, with many equal ranks in every other round:
+ * the same items, leaves and ranks given out, and the invariant after each step.
+ */
+class PifoTreeRandomTestCase : public TestCase
+{
+  public:
+    PifoTreeRandomTestCase()
+        : TestCase("PifoTree: random operations give what a plain reference gives")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::mt19937_64 rng(42);
+        for (const char* text :
+             {"root", "root(a,b)", "root(a(f0,f1),b)", "r(x(a,b,c),y(d(e,f)),g)"})
+        {
+            PifoTreeShape shape = Shape(text);
+            for (int round = 0; round < 10; round++)
+            {
+                size_t capacity = 1 + rng() % 40;
+                PifoTree<int> tree(shape, capacity);
+                NaiveTree naive(shape, capacity);
+                for (int op = 0; op < 2000; op++)
+                {
+                    if (rng() % 100 < 55)
+                    {
+                        auto leaf = static_cast<uint32_t>(rng() % (shape.GetLeaves() + 1));
+                        TreeRanks ranks{};
+                        for (uint64_t& r : ranks)
+                        {
+                            r = rng() % (round % 2 ? 5 : 1000);
+                        }
+                        int item = op;
+                        bool pushed = tree.Push(leaf, ranks, item);
+                        NS_TEST_ASSERT_MSG_EQ(pushed,
+                                              naive.Push(leaf, ranks, op),
+                                              text << ", round " << round << ", push " << op);
+                    }
+                    else
+                    {
+                        int a = -1;
+                        int b = -1;
+                        uint32_t leafA = 99;
+                        uint32_t leafB = 99;
+                        TreeRanks poppedA{};
+                        TreeRanks poppedB{};
+                        bool popped = tree.Pop(&a, &leafA, &poppedA);
+                        NS_TEST_ASSERT_MSG_EQ(popped,
+                                              naive.Pop(&b, &leafB, &poppedB),
+                                              text << ", round " << round << ", pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ(a, b, text << ": the item of pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ(leafA, leafB, text << ": the leaf of pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ((poppedA == poppedB),
+                                              true,
+                                              text << ": the ranks of pop " << op);
+                    }
+                    std::string why;
+                    NS_TEST_ASSERT_MSG_EQ(tree.CheckInvariant(&why), true, text << ": " << why);
+                }
+            }
+        }
+    }
+};
+
+/// A frame of program tree: its leaf and its ranks by level
+struct TreeFrame
+{
+    uint8_t leaf;                  ///< the leaf
+    std::array<uint16_t, 3> ranks; ///< rank0 to rank2
+};
+
+/// Host \p from sends a frame of program tree with \p size bytes of payload
+void
+SendTreeFrame(Ptr<SwitchedEthernetHostDevice> from, Address to, uint32_t size, TreeFrame frame)
+{
+    std::vector<uint8_t> bytes(size, 0);
+    bytes[0] = frame.leaf;
+    for (size_t i = 0; i < 3; i++)
+    {
+        bytes[1 + 2 * i] = frame.ranks[i] >> 8;
+        bytes[2 + 2 * i] = frame.ranks[i] & 0xFF;
+    }
+    from->Send(Create<Packet>(bytes.data(), bytes.size()), to, 0x88B5);
+}
+
+/// \param payload the header of program tree, as the egress wrote it
+/// \param offset where a 16-bit field starts
+/// \return its value
+uint16_t
+Field16(const std::array<uint8_t, 12>& payload, size_t offset)
+{
+    return static_cast<uint16_t>((payload[offset] << 8) | payload[offset + 1]);
+}
+
+/**
+ * \ingroup p4sim-tests
+ * P4PifoTreeScheduler with program tree, Tree root(a(a1,a2),b), RankFields by
+ * default (rank0 to rank3, of which the tree uses three) and DequeueRankFields
+ * deq_rank0 to deq_rank2. A burst of frames to the three leaves, with one to a
+ * leaf that does not exist: each frame leaves in the order of NaiveTree, with
+ * enq_qdepth and deq_qdepth of its leaf and the ranks that the levels gave out
+ * (0 below its leaf); the missing leaf is dropped and counted.
+ * With QueueBufferSize 4 the full tree drops the arriving frames.
+ */
+class PifoTreeSchedulerTestCase : public TestCase
+{
+  public:
+    /// \param queueSize QueueBufferSize
+    explicit PifoTreeSchedulerTestCase(uint32_t queueSize)
+        : TestCase("PIFO tree: order, queue depths and the ranks the levels gave out" +
+                   std::string(queueSize < 10 ? ", full tree" : "")),
+          m_queueSize(queueSize)
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        // Leaves a1 = 0, a2 = 1, b = 2 (b at depth 1: its rank2 does not count)
+        const std::vector<TreeFrame> frames = {
+            {2, {0, 0, 0}},
+            {0, {10, 5, 3}},
+            {1, {12, 1, 7}},
+            {2, {11, 4, 9}},
+            {0, {20, 6, 1}},
+            {1, {13, 2, 2}},
+            {2, {30, 3, 0}},
+            {0, {5, 9, 0}},
+            {2, {11, 4, 0}},
+            {1, {40, 0, 9}},
+            {5, {0, 0, 0}},
+            {0, {1, 1, 1}},
+        };
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = "ns3::P4PifoTreeScheduler[Tree=root(a(a1,a2),b)|"
+                      "DequeueRankFields=deq_rank0,deq_rank1,deq_rank2]";
+        o.program = "pifo/tree_v1model.json";
+        o.queueSize = m_queueSize;
+        Network net = BuildNetwork(o, &arrivals);
+        P4CoreV1model* core = net.sw->GetV1ModelCore();
+        NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerInputFields()),
+                              "scalars.metadata_t.leaf|scalars.metadata_t.rank0|"
+                              "scalars.metadata_t.rank1|scalars.metadata_t.rank2",
+                              "The input fields: the leaf and three levels");
+        NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerOutputFields()),
+                              "scalars.metadata_t.deq_rank0|scalars.metadata_t.deq_rank1|"
+                              "scalars.metadata_t.deq_rank2",
+                              "The output fields");
+        for (uint32_t k = 0; k < frames.size(); k++)
+        {
+            Simulator::Schedule(MicroSeconds(1),
+                                &SendTreeFrame,
+                                net.sender,
+                                net.receiver->GetAddress(),
+                                200 + k,
+                                frames[k]);
+        }
+        Simulator::Stop(MilliSeconds(5));
+        Simulator::Run();
+
+        // The reference: frame 0 leaves at once, the others wait while it is sent
+        NaiveTree naive(Shape("root(a(a1,a2),b)"), m_queueSize);
+
+        struct Expected
+        {
+            uint32_t k;
+            uint32_t leaf;
+            size_t enqDepth;
+            size_t deqDepth;
+            TreeRanks popped;
+        };
+
+        std::vector<Expected> expected;
+        std::vector<size_t> enqDepth(frames.size());
+        uint64_t drops = 0;
+        for (uint32_t k = 0; k < frames.size(); k++)
+        {
+            TreeRanks ranks = {frames[k].ranks[0], frames[k].ranks[1], frames[k].ranks[2], 0};
+            enqDepth[k] = frames[k].leaf < 3 ? naive.LeafSize(frames[k].leaf) : 0;
+            drops += naive.Push(frames[k].leaf, ranks, static_cast<int>(k)) ? 0 : 1;
+            while (k == 0 || k + 1 == frames.size())
+            {
+                Expected e{};
+                int item = 0;
+                if (!naive.Pop(&item, &e.leaf, &e.popped))
+                {
+                    break;
+                }
+                e.k = static_cast<uint32_t>(item);
+                e.enqDepth = enqDepth[e.k];
+                e.deqDepth = naive.LeafSize(e.leaf);
+                expected.push_back(e);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(core->GetQueueScheduler()->GetDrops(), drops, "Drops");
+        Ptr<P4PifoTreeScheduler> tree = DynamicCast<P4PifoTreeScheduler>(core->GetQueueScheduler());
+        NS_TEST_ASSERT_MSG_EQ(!tree, false, "Not a P4PifoTreeScheduler");
+        NS_TEST_EXPECT_MSG_EQ(tree->GetLeafDrops(), 1, "The frame to leaf 5");
+
+        std::vector<uint32_t> want;
+        for (const Expected& e : expected)
+        {
+            want.push_back(e.k);
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(arrivals)), Str(want), "Not the reference's order");
+        NS_TEST_ASSERT_MSG_EQ(arrivals.size(), expected.size(), "Frames arrived");
+        for (size_t j = 0; j < arrivals.size(); j++)
+        {
+            const Expected& e = expected[j];
+            const std::array<uint8_t, 12>& p = arrivals[j].payload;
+            for (size_t level = 0; level < 3; level++)
+            {
+                NS_TEST_EXPECT_MSG_EQ(Field16(p, 1 + 2 * level),
+                                      e.popped[level],
+                                      "Frame " << e.k << ": the rank level " << level
+                                               << " gave out");
+            }
+            NS_TEST_EXPECT_MSG_EQ(Field16(p, 8), e.enqDepth, "Frame " << e.k << ": enq_qdepth");
+            NS_TEST_EXPECT_MSG_EQ(Field16(p, 10), e.deqDepth, "Frame " << e.k << ": deq_qdepth");
+        }
+        Simulator::Destroy();
+    }
+
+    uint32_t m_queueSize; ///< QueueBufferSize
+};
+
+/**
+ * \ingroup p4sim-tests
+ * A tree of one node (Tree root: it uses LeafField leaf, always 0, and rank0)
+ * is a PIFO with tail drop: the same random frames of program tree (rank0 0 to
+ * 15, a load that drops) through it and through P4PifoScheduler with RankField
+ * rank0 and DropPolicy Arriving give the same arrivals (times, frames,
+ * enq_qdepth and deq_qdepth) and the same drops. It reads no leaf, so it also
+ * runs program pifo, which has none: the burst leaves by rank.
+ */
+class PifoTreeOnePifoTestCase : public TestCase
+{
+  public:
+    PifoTreeOnePifoTestCase()
+        : TestCase("PIFO tree: the tree root is P4PifoScheduler with tail drop")
+    {
+    }
+
+  private:
+    /// \param scheduler QueueScheduler
+    /// \param drops gets the frames that the queues dropped
+    /// \return the frames that arrived
+    std::vector<Arrival> Run(const std::string& scheduler, uint64_t* drops)
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = scheduler;
+        o.program = "pifo/tree_v1model.json";
+        o.queueSize = 16;
+        Network net = BuildNetwork(o, &arrivals);
+        Lcg lcg;
+        Time t = MicroSeconds(1);
+        for (uint32_t k = 0; k < 400; k++)
+        {
+            uint32_t payload = 64 + lcg.Next(1300);
+            auto rank = static_cast<uint16_t>(lcg.Next(16));
+            Simulator::Schedule(t,
+                                &SendTreeFrame,
+                                net.sender,
+                                net.receiver->GetAddress(),
+                                payload,
+                                TreeFrame{0, {rank, 0, 0}});
+            t += NanoSeconds(lcg.Next(90000));
+        }
+        Simulator::Stop(Seconds(1));
+        Simulator::Run();
+        *drops = net.sw->GetV1ModelCore()->GetQueueScheduler()->GetDrops();
+        Simulator::Destroy();
+        return arrivals;
+    }
+
+    void DoRun() override
+    {
+        uint64_t pifoDrops = 0;
+        uint64_t treeDrops = 0;
+        std::vector<Arrival> pifo =
+            Run("ns3::P4PifoScheduler[RankField=rank0|DropPolicy=Arriving]", &pifoDrops);
+        std::vector<Arrival> tree = Run("ns3::P4PifoTreeScheduler[Tree=root]", &treeDrops);
+        NS_TEST_EXPECT_MSG_GT(pifo.size(), 100, "Too few frames arrived");
+        NS_TEST_EXPECT_MSG_GT(pifoDrops, 0, "The PIFO should have dropped frames");
+        NS_TEST_EXPECT_MSG_EQ(treeDrops, pifoDrops, "Other drops");
+        NS_TEST_ASSERT_MSG_EQ(tree.size(), pifo.size(), "Another number of frames arrived");
+        for (size_t j = 0; j < pifo.size(); j++)
+        {
+            // The payload holds enq_qdepth and deq_qdepth (program tree)
+            if (!(tree[j] == pifo[j]) || tree[j].payload != pifo[j].payload)
+            {
+                NS_TEST_EXPECT_MSG_EQ(true, false, "Arrival " << j << " differs");
+                break;
+            }
+        }
+
+        // Program pifo has no leaf field
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = "ns3::P4PifoTreeScheduler[Tree=root|RankFields=rank]";
+        Network net = BuildNetwork(o, &arrivals);
+        NS_TEST_EXPECT_MSG_EQ(Join(net.sw->GetV1ModelCore()->GetSchedulerInputFields()),
+                              "|scalars.metadata_t.rank",
+                              "One leaf: no leaf field, the rank");
+        SendBurst(net);
+        Simulator::Stop(MilliSeconds(5));
+        Simulator::Run();
+        std::vector<uint32_t> rest;
+        for (uint32_t k = 1; k < BURST_RANKS.size(); k++)
+        {
+            rest.push_back(k);
+        }
+        std::vector<uint32_t> expected = {0};
+        for (uint32_t k : ByRank(rest, BURST_RANKS))
+        {
+            expected.push_back(k);
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(arrivals)), Str(expected), "Not by rank");
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The queue schedulers of v1model switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
@@ -960,5 +1578,11 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoQueueCommandsTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoSwapTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new SchedulerFieldsTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeShapeTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRandomTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeSchedulerTestCase(128), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeSchedulerTestCase(4), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeOnePifoTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;

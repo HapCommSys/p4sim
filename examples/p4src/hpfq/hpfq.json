@@ -1,0 +1,1949 @@
+{
+  "header_types" : [
+    {
+      "name" : "scalars_0",
+      "id" : 0,
+      "fields" : [
+        ["tmp", 32, false],
+        ["tmp_0", 64, false],
+        ["tmp_1", 64, false],
+        ["flow_0", 32, false],
+        ["class_cost_0", 64, false],
+        ["flow_cost_0", 64, false],
+        ["v0_0", 64, false],
+        ["start0_0", 64, false],
+        ["v1_0", 64, false],
+        ["start1_0", 64, false],
+        ["n_0", 32, false],
+        ["v0_1", 64, false],
+        ["v1_1", 64, false],
+        ["metadata_t.leaf", 32, false],
+        ["metadata_t.rank0", 64, false],
+        ["metadata_t.rank1", 64, false],
+        ["metadata_t.rank2", 64, false],
+        ["metadata_t.cls", 32, false],
+        ["metadata_t.deq_rank0", 64, false],
+        ["metadata_t.deq_rank1", 64, false],
+        ["metadata_t.matched", 1, false],
+        ["_padding_0", 7, false]
+      ]
+    },
+    {
+      "name" : "standard_metadata",
+      "id" : 1,
+      "fields" : [
+        ["ingress_port", 9, false],
+        ["egress_spec", 9, false],
+        ["egress_port", 9, false],
+        ["instance_type", 32, false],
+        ["packet_length", 32, false],
+        ["enq_timestamp", 32, false],
+        ["enq_qdepth", 19, false],
+        ["deq_timedelta", 32, false],
+        ["deq_qdepth", 19, false],
+        ["ingress_global_timestamp", 48, false],
+        ["egress_global_timestamp", 48, false],
+        ["mcast_grp", 16, false],
+        ["egress_rid", 16, false],
+        ["checksum_error", 1, false],
+        ["parser_error", 32, false],
+        ["priority", 3, false],
+        ["lag_hash", 16, false],
+        ["_padding", 3, false]
+      ]
+    },
+    {
+      "name" : "ethernet_t",
+      "id" : 2,
+      "fields" : [
+        ["dstAddr", 48, false],
+        ["srcAddr", 48, false],
+        ["etherType", 16, false]
+      ]
+    },
+    {
+      "name" : "ipv4_t",
+      "id" : 3,
+      "fields" : [
+        ["version", 4, false],
+        ["ihl", 4, false],
+        ["diffserv", 8, false],
+        ["totalLen", 16, false],
+        ["identification", 16, false],
+        ["flags", 3, false],
+        ["fragOffset", 13, false],
+        ["ttl", 8, false],
+        ["protocol", 8, false],
+        ["hdrChecksum", 16, false],
+        ["srcAddr", 32, false],
+        ["dstAddr", 32, false]
+      ]
+    }
+  ],
+  "headers" : [
+    {
+      "name" : "scalars",
+      "id" : 0,
+      "header_type" : "scalars_0",
+      "metadata" : true,
+      "pi_omit" : true
+    },
+    {
+      "name" : "standard_metadata",
+      "id" : 1,
+      "header_type" : "standard_metadata",
+      "metadata" : true,
+      "pi_omit" : true
+    },
+    {
+      "name" : "ethernet",
+      "id" : 2,
+      "header_type" : "ethernet_t",
+      "metadata" : false,
+      "pi_omit" : true
+    },
+    {
+      "name" : "ipv4",
+      "id" : 3,
+      "header_type" : "ipv4_t",
+      "metadata" : false,
+      "pi_omit" : true
+    }
+  ],
+  "header_stacks" : [],
+  "header_union_types" : [],
+  "header_unions" : [],
+  "header_union_stacks" : [],
+  "field_lists" : [],
+  "errors" : [
+    ["NoError", 0],
+    ["PacketTooShort", 1],
+    ["NoMatch", 2],
+    ["StackOutOfBounds", 3],
+    ["HeaderTooShort", 4],
+    ["ParserTimeout", 5],
+    ["ParserInvalidArgument", 6]
+  ],
+  "enums" : [],
+  "parsers" : [
+    {
+      "name" : "parser",
+      "id" : 0,
+      "init_state" : "start",
+      "parse_states" : [
+        {
+          "name" : "start",
+          "id" : 0,
+          "parser_ops" : [
+            {
+              "parameters" : [
+                {
+                  "type" : "regular",
+                  "value" : "ethernet"
+                }
+              ],
+              "op" : "extract"
+            }
+          ],
+          "transitions" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x0800",
+              "mask" : null,
+              "next_state" : "parse_ipv4"
+            },
+            {
+              "type" : "default",
+              "value" : null,
+              "mask" : null,
+              "next_state" : null
+            }
+          ],
+          "transition_key" : [
+            {
+              "type" : "field",
+              "value" : ["ethernet", "etherType"]
+            }
+          ]
+        },
+        {
+          "name" : "parse_ipv4",
+          "id" : 1,
+          "parser_ops" : [
+            {
+              "parameters" : [
+                {
+                  "type" : "regular",
+                  "value" : "ipv4"
+                }
+              ],
+              "op" : "extract"
+            }
+          ],
+          "transitions" : [
+            {
+              "type" : "default",
+              "value" : null,
+              "mask" : null,
+              "next_state" : null
+            }
+          ],
+          "transition_key" : []
+        }
+      ]
+    }
+  ],
+  "parse_vsets" : [],
+  "deparsers" : [
+    {
+      "name" : "deparser",
+      "id" : 0,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 196,
+        "column" : 8,
+        "source_fragment" : "MyDeparser"
+      },
+      "order" : ["ethernet", "ipv4"],
+      "primitives" : []
+    }
+  ],
+  "meter_arrays" : [],
+  "counter_arrays" : [],
+  "register_arrays" : [
+    {
+      "name" : "root_vtime",
+      "id" : 0,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 75,
+        "column" : 21,
+        "source_fragment" : "root_vtime"
+      },
+      "size" : 1,
+      "bitwidth" : 64
+    },
+    {
+      "name" : "class_vtime",
+      "id" : 1,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 76,
+        "column" : 21,
+        "source_fragment" : "class_vtime"
+      },
+      "size" : 2,
+      "bitwidth" : 64
+    },
+    {
+      "name" : "class_finish",
+      "id" : 2,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 77,
+        "column" : 21,
+        "source_fragment" : "class_finish"
+      },
+      "size" : 2,
+      "bitwidth" : 64
+    },
+    {
+      "name" : "flow_finish",
+      "id" : 3,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 78,
+        "column" : 21,
+        "source_fragment" : "flow_finish"
+      },
+      "size" : 8,
+      "bitwidth" : 64
+    },
+    {
+      "name" : "ahead_drops",
+      "id" : 4,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 79,
+        "column" : 21,
+        "source_fragment" : "ahead_drops"
+      },
+      "size" : 8,
+      "bitwidth" : 32
+    }
+  ],
+  "calculations" : [],
+  "learn_lists" : [],
+  "actions" : [
+    {
+      "name" : "NoAction",
+      "id" : 0,
+      "runtime_data" : [],
+      "primitives" : []
+    },
+    {
+      "name" : "MyIngress.drop",
+      "id" : 1,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 103,
+            "column" : 8,
+            "source_fragment" : "mark_to_drop(std)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "MyIngress.drop",
+      "id" : 2,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 103,
+            "column" : 8,
+            "source_fragment" : "mark_to_drop(std)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "MyIngress.drop",
+      "id" : 3,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 103,
+            "column" : 8,
+            "source_fragment" : "mark_to_drop(std)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "MyIngress.forward",
+      "id" : 4,
+      "runtime_data" : [
+        {
+          "name" : "port",
+          "bitwidth" : 9
+        }
+      ],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["standard_metadata", "egress_spec"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 0
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 106,
+            "column" : 8,
+            "source_fragment" : "std.egress_spec = port"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "MyIngress.set_flow",
+      "id" : 5,
+      "runtime_data" : [
+        {
+          "name" : "f",
+          "bitwidth" : 32
+        },
+        {
+          "name" : "leaf",
+          "bitwidth" : 32
+        },
+        {
+          "name" : "cls",
+          "bitwidth" : 32
+        },
+        {
+          "name" : "cc",
+          "bitwidth" : 64
+        },
+        {
+          "name" : "fc",
+          "bitwidth" : 64
+        }
+      ],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 0
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 119,
+            "column" : 8,
+            "source_fragment" : "flow = f"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.leaf"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 1
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 120,
+            "column" : 8,
+            "source_fragment" : "meta.leaf = leaf"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 2
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 121,
+            "column" : 8,
+            "source_fragment" : "meta.cls = cls"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "class_cost_0"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 3
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 122,
+            "column" : 8,
+            "source_fragment" : "class_cost = cc"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_cost_0"]
+            },
+            {
+              "type" : "runtime_data",
+              "value" : 4
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 123,
+            "column" : 8,
+            "source_fragment" : "flow_cost = fc"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq148",
+      "id" : 6,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "start0_0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "v0_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 148,
+            "column" : 12,
+            "source_fragment" : "start0 = v0"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq141",
+      "id" : 7,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.matched"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x01"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 141,
+            "column" : 8,
+            "source_fragment" : "meta.matched = 1"
+          }
+        },
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v0_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "root_vtime"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 144,
+            "column" : 8,
+            "source_fragment" : "root_vtime.read(v0, 0)"
+          }
+        },
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "start0_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "class_finish"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 146,
+            "column" : 8,
+            "source_fragment" : "class_finish.read(start0, meta.cls)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq156",
+      "id" : 8,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "start1_0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "v1_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 156,
+            "column" : 12,
+            "source_fragment" : "start1 = v1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq152",
+      "id" : 9,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v1_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "class_vtime"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 152,
+            "column" : 8,
+            "source_fragment" : "class_vtime.read(v1, meta.cls)"
+          }
+        },
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "start1_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "flow_finish"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 154,
+            "column" : 8,
+            "source_fragment" : "flow_finish.read(start1, flow)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq160",
+      "id" : 10,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "n_0"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "ahead_drops"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 160,
+            "column" : 12,
+            "source_fragment" : "ahead_drops.read(n, flow)"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "n_0"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x00000001"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 161,
+            "column" : 36,
+            "source_fragment" : "n + 1"
+          }
+        },
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "ahead_drops"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 161,
+            "column" : 12,
+            "source_fragment" : "ahead_drops.write(flow, n + 1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq164",
+      "id" : 11,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_0"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "start0_0"]
+                      },
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "expression",
+                            "value" : {
+                              "op" : "*",
+                              "left" : {
+                                "type" : "expression",
+                                "value" : {
+                                  "op" : "&",
+                                  "left" : {
+                                    "type" : "field",
+                                    "value" : ["standard_metadata", "packet_length"]
+                                  },
+                                  "right" : {
+                                    "type" : "hexstr",
+                                    "value" : "0xffffffffffffffff"
+                                  }
+                                }
+                              },
+                              "right" : {
+                                "type" : "field",
+                                "value" : ["scalars", "class_cost_0"]
+                              }
+                            }
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 164,
+            "column" : 41,
+            "source_fragment" : "start0 + (bit<64>) std.packet_length * class_cost"
+          }
+        },
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "class_finish"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 164,
+            "column" : 12,
+            "source_fragment" : "class_finish.write(meta.cls, start0 + (bit<64>) std.packet_length * class_cost)"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_1"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "start1_0"]
+                      },
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "expression",
+                            "value" : {
+                              "op" : "*",
+                              "left" : {
+                                "type" : "expression",
+                                "value" : {
+                                  "op" : "&",
+                                  "left" : {
+                                    "type" : "field",
+                                    "value" : ["standard_metadata", "packet_length"]
+                                  },
+                                  "right" : {
+                                    "type" : "hexstr",
+                                    "value" : "0xffffffffffffffff"
+                                  }
+                                }
+                              },
+                              "right" : {
+                                "type" : "field",
+                                "value" : ["scalars", "flow_cost_0"]
+                              }
+                            }
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 165,
+            "column" : 36,
+            "source_fragment" : "start1 + (bit<64>) std.packet_length * flow_cost"
+          }
+        },
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "flow_finish"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "tmp_1"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 165,
+            "column" : 12,
+            "source_fragment" : "flow_finish.write(flow, start1 + (bit<64>) std.packet_length * flow_cost)"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.rank0"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "start0_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 166,
+            "column" : 12,
+            "source_fragment" : "meta.rank0 = start0"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.rank1"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "start1_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 167,
+            "column" : 12,
+            "source_fragment" : "meta.rank1 = start1"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.rank2"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "start1_0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 168,
+            "column" : 12,
+            "source_fragment" : "meta.rank2 = start1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq115",
+      "id" : 12,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 115,
+            "column" : 12,
+            "source_fragment" : "flow = 0"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "class_cost_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x0000000000000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 116,
+            "column" : 12,
+            "source_fragment" : "class_cost = 0"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "flow_cost_0"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x0000000000000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 117,
+            "column" : 12,
+            "source_fragment" : "flow_cost = 0"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq181",
+      "id" : 13,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "root_vtime"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00000000"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.deq_rank0"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 181,
+            "column" : 16,
+            "source_fragment" : "root_vtime.write(0, meta.deq_rank0)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq179",
+      "id" : 14,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v0_1"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "root_vtime"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x00000000"
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 179,
+            "column" : 12,
+            "source_fragment" : "root_vtime.read(v0, 0)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq186",
+      "id" : 15,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_write",
+          "parameters" : [
+            {
+              "type" : "register_array",
+              "value" : "class_vtime"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.deq_rank1"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 186,
+            "column" : 16,
+            "source_fragment" : "class_vtime.write(meta.cls, meta.deq_rank1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "hpfq184",
+      "id" : 16,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "register_read",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "v1_1"]
+            },
+            {
+              "type" : "register_array",
+              "value" : "class_vtime"
+            },
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.cls"]
+            }
+          ],
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 184,
+            "column" : 12,
+            "source_fragment" : "class_vtime.read(v1, meta.cls)"
+          }
+        }
+      ]
+    }
+  ],
+  "pipelines" : [
+    {
+      "name" : "ingress",
+      "id" : 0,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 100,
+        "column" : 8,
+        "source_fragment" : "MyIngress"
+      },
+      "init_table" : "tbl_hpfq115",
+      "tables" : [
+        {
+          "name" : "tbl_hpfq115",
+          "id" : 0,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 115,
+            "column" : 12,
+            "source_fragment" : "flow = 0; ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [12],
+          "actions" : ["hpfq115"],
+          "base_default_next" : "node_3",
+          "next_tables" : {
+            "hpfq115" : "node_3"
+          },
+          "default_entry" : {
+            "action_id" : 12,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "MyIngress.ipv4_route",
+          "id" : 1,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 108,
+            "column" : 10,
+            "source_fragment" : "ipv4_route"
+          },
+          "key" : [
+            {
+              "match_type" : "exact",
+              "name" : "hdr.ipv4.dstAddr",
+              "target" : ["ipv4", "dstAddr"],
+              "mask" : null
+            }
+          ],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 64,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [4, 1],
+          "actions" : ["MyIngress.forward", "MyIngress.drop"],
+          "base_default_next" : "MyIngress.flow_class",
+          "next_tables" : {
+            "MyIngress.forward" : "MyIngress.flow_class",
+            "MyIngress.drop" : "MyIngress.flow_class"
+          },
+          "default_entry" : {
+            "action_id" : 1,
+            "action_const" : false,
+            "action_data" : [],
+            "action_entry_const" : false
+          }
+        },
+        {
+          "name" : "MyIngress.flow_class",
+          "id" : 2,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 125,
+            "column" : 10,
+            "source_fragment" : "flow_class"
+          },
+          "key" : [
+            {
+              "match_type" : "exact",
+              "name" : "hdr.ipv4.srcAddr",
+              "target" : ["ipv4", "srcAddr"],
+              "mask" : null
+            }
+          ],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 8,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [5, 0],
+          "actions" : ["MyIngress.set_flow", "NoAction"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "__MISS__" : null,
+            "__HIT__" : "tbl_hpfq141"
+          },
+          "default_entry" : {
+            "action_id" : 0,
+            "action_const" : false,
+            "action_data" : [],
+            "action_entry_const" : false
+          }
+        },
+        {
+          "name" : "tbl_hpfq141",
+          "id" : 3,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 141,
+            "column" : 21,
+            "source_fragment" : "= 1; ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [7],
+          "actions" : ["hpfq141"],
+          "base_default_next" : "node_7",
+          "next_tables" : {
+            "hpfq141" : "node_7"
+          },
+          "default_entry" : {
+            "action_id" : 7,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq148",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 148,
+            "column" : 19,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [6],
+          "actions" : ["hpfq148"],
+          "base_default_next" : "tbl_hpfq152",
+          "next_tables" : {
+            "hpfq148" : "tbl_hpfq152"
+          },
+          "default_entry" : {
+            "action_id" : 6,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq152",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 152,
+            "column" : 8,
+            "source_fragment" : "class_vtime.read(v1, meta.cls); ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [9],
+          "actions" : ["hpfq152"],
+          "base_default_next" : "node_10",
+          "next_tables" : {
+            "hpfq152" : "node_10"
+          },
+          "default_entry" : {
+            "action_id" : 9,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq156",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 156,
+            "column" : 19,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [8],
+          "actions" : ["hpfq156"],
+          "base_default_next" : "node_12",
+          "next_tables" : {
+            "hpfq156" : "node_12"
+          },
+          "default_entry" : {
+            "action_id" : 8,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq160",
+          "id" : 7,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 160,
+            "column" : 12,
+            "source_fragment" : "ahead_drops.read(n, flow); ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [10],
+          "actions" : ["hpfq160"],
+          "base_default_next" : "tbl_drop",
+          "next_tables" : {
+            "hpfq160" : "tbl_drop"
+          },
+          "default_entry" : {
+            "action_id" : 10,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_drop",
+          "id" : 8,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 162,
+            "column" : 12,
+            "source_fragment" : "drop()"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [2],
+          "actions" : ["MyIngress.drop"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "MyIngress.drop" : null
+          },
+          "default_entry" : {
+            "action_id" : 2,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq164",
+          "id" : 9,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 164,
+            "column" : 12,
+            "source_fragment" : "class_finish.write(meta.cls, start0 + (bit<64>) std.packet_length * class_cost); ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [11],
+          "actions" : ["hpfq164"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "hpfq164" : null
+          },
+          "default_entry" : {
+            "action_id" : 11,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_drop_0",
+          "id" : 10,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 134,
+            "column" : 12,
+            "source_fragment" : "drop()"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [3],
+          "actions" : ["MyIngress.drop"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "MyIngress.drop" : null
+          },
+          "default_entry" : {
+            "action_id" : 3,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        }
+      ],
+      "action_profiles" : [],
+      "conditionals" : [
+        {
+          "name" : "node_3",
+          "id" : 0,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 133,
+            "column" : 13,
+            "source_fragment" : "hdr.ipv4.isValid()"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "d2b",
+              "left" : null,
+              "right" : {
+                "type" : "field",
+                "value" : ["ipv4", "$valid$"]
+              }
+            }
+          },
+          "true_next" : "MyIngress.ipv4_route",
+          "false_next" : "tbl_drop_0"
+        },
+        {
+          "name" : "node_7",
+          "id" : 1,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 147,
+            "column" : 12,
+            "source_fragment" : "start0 < v0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "<",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "start0_0"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v0_0"]
+              }
+            }
+          },
+          "true_next" : "tbl_hpfq148",
+          "false_next" : "tbl_hpfq152"
+        },
+        {
+          "name" : "node_10",
+          "id" : 2,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 155,
+            "column" : 12,
+            "source_fragment" : "start1 < v1"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "<",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "start1_0"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v1_0"]
+              }
+            }
+          },
+          "true_next" : "tbl_hpfq156",
+          "false_next" : "node_12"
+        },
+        {
+          "name" : "node_12",
+          "id" : 3,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 158,
+            "column" : 12,
+            "source_fragment" : "start1 - v1 > MAX_AHEAD"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : ">",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "-",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "start1_0"]
+                      },
+                      "right" : {
+                        "type" : "field",
+                        "value" : ["scalars", "v1_0"]
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x0000000000007530"
+              }
+            }
+          },
+          "true_next" : "tbl_hpfq160",
+          "false_next" : "tbl_hpfq164"
+        }
+      ]
+    },
+    {
+      "name" : "egress",
+      "id" : 1,
+      "source_info" : {
+        "filename" : "hpfq.p4",
+        "line" : 173,
+        "column" : 8,
+        "source_fragment" : "MyEgress"
+      },
+      "init_table" : "node_19",
+      "tables" : [
+        {
+          "name" : "tbl_hpfq179",
+          "id" : 11,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 179,
+            "column" : 12,
+            "source_fragment" : "root_vtime.read(v0, 0)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [14],
+          "actions" : ["hpfq179"],
+          "base_default_next" : "node_21",
+          "next_tables" : {
+            "hpfq179" : "node_21"
+          },
+          "default_entry" : {
+            "action_id" : 14,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq181",
+          "id" : 12,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 181,
+            "column" : 16,
+            "source_fragment" : "root_vtime.write(0, meta.deq_rank0)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [13],
+          "actions" : ["hpfq181"],
+          "base_default_next" : "tbl_hpfq184",
+          "next_tables" : {
+            "hpfq181" : "tbl_hpfq184"
+          },
+          "default_entry" : {
+            "action_id" : 13,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq184",
+          "id" : 13,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 184,
+            "column" : 12,
+            "source_fragment" : "class_vtime.read(v1, meta.cls)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [16],
+          "actions" : ["hpfq184"],
+          "base_default_next" : "node_24",
+          "next_tables" : {
+            "hpfq184" : "node_24"
+          },
+          "default_entry" : {
+            "action_id" : 16,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_hpfq186",
+          "id" : 14,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 186,
+            "column" : 16,
+            "source_fragment" : "class_vtime.write(meta.cls, meta.deq_rank1)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [15],
+          "actions" : ["hpfq186"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "hpfq186" : null
+          },
+          "default_entry" : {
+            "action_id" : 15,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        }
+      ],
+      "action_profiles" : [],
+      "conditionals" : [
+        {
+          "name" : "node_19",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 177,
+            "column" : 12,
+            "source_fragment" : "meta.matched == 1"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.matched"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x01"
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_hpfq179"
+        },
+        {
+          "name" : "node_21",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 180,
+            "column" : 16,
+            "source_fragment" : "meta.deq_rank0 > v0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : ">",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.deq_rank0"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v0_1"]
+              }
+            }
+          },
+          "true_next" : "tbl_hpfq181",
+          "false_next" : "tbl_hpfq184"
+        },
+        {
+          "name" : "node_24",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "hpfq.p4",
+            "line" : 185,
+            "column" : 16,
+            "source_fragment" : "meta.deq_rank1 > v1"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : ">",
+              "left" : {
+                "type" : "field",
+                "value" : ["scalars", "metadata_t.deq_rank1"]
+              },
+              "right" : {
+                "type" : "field",
+                "value" : ["scalars", "v1_1"]
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_hpfq186"
+        }
+      ]
+    }
+  ],
+  "checksums" : [],
+  "force_arith" : [],
+  "extern_instances" : [],
+  "field_aliases" : [
+    [
+      "queueing_metadata.enq_timestamp",
+      ["standard_metadata", "enq_timestamp"]
+    ],
+    [
+      "queueing_metadata.enq_qdepth",
+      ["standard_metadata", "enq_qdepth"]
+    ],
+    [
+      "queueing_metadata.deq_timedelta",
+      ["standard_metadata", "deq_timedelta"]
+    ],
+    [
+      "queueing_metadata.deq_qdepth",
+      ["standard_metadata", "deq_qdepth"]
+    ],
+    [
+      "intrinsic_metadata.ingress_global_timestamp",
+      ["standard_metadata", "ingress_global_timestamp"]
+    ],
+    [
+      "intrinsic_metadata.egress_global_timestamp",
+      ["standard_metadata", "egress_global_timestamp"]
+    ],
+    [
+      "intrinsic_metadata.mcast_grp",
+      ["standard_metadata", "mcast_grp"]
+    ],
+    [
+      "intrinsic_metadata.egress_rid",
+      ["standard_metadata", "egress_rid"]
+    ],
+    [
+      "intrinsic_metadata.priority",
+      ["standard_metadata", "priority"]
+    ],
+    [
+      "intrinsic_metadata.lag_hash",
+      ["standard_metadata", "lag_hash"]
+    ]
+  ],
+  "program" : "hpfq.p4",
+  "__meta__" : {
+    "version" : [2, 23],
+    "compiler" : "https://github.com/p4lang/p4c"
+  }
+}

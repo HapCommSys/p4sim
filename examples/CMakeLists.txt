@@ -182,6 +182,14 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# Hierarchical fair queueing with a PIFO tree (QueueScheduler
+# ns3::P4PifoTreeScheduler), next to flat fair queueing
+build_lib_example(
+  NAME p4-pifo-hpfq
+  SOURCE_FILES p4-pifo-hpfq.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # What makes up the one-way delay through a P4 switch
 build_lib_example(
   NAME p4-latency
