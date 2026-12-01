@@ -867,6 +867,7 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     meta.priority = phv->has_field("intrinsic_metadata.priority")
                         ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
                         : 0u;
+    meta.timestamp = GetTimeStamp();
     for (size_t i = 0; i < m_inputFields.size(); i++)
     {
         if (!m_inputFields[i].empty())

@@ -44,9 +44,12 @@ struct P4SchedulerField
 struct P4QueueMetadata
 {
     /// The most fields a scheduler may name for input, and for output
-    static constexpr size_t MAX_FIELDS = 8;
+    static constexpr size_t MAX_FIELDS = 16;
 
     uint32_t priority{0}; ///< standard_metadata.priority
+    /// The switch's clock when the packet enters the queues: nanoseconds since
+    /// the switch started, the clock of ingress_global_timestamp
+    uint64_t timestamp{0};
     /// The values of the input fields (P4QueueScheduler::GetInputFields()), in
     /// their order; the rest are 0
     std::array<uint64_t, MAX_FIELDS> fields{};

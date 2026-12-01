@@ -33,6 +33,12 @@
  *   order of the reference, enq_qdepth and deq_qdepth of the leaf,
  *   the ranks that the levels gave out, full trees and missing leaves; the tree
  *   "root" sends the same frames at the same times as P4PifoScheduler.
+ * - Shaping (ShapingFields; program p4src/pifo/tree adds a delay per level):
+ *   PifoTree with times by hand and against the reference; in the switch, held
+ *   frames let others pass and leave at their time, also when the port has
+ *   nothing else to send; a paced tree "root" spaces its frames; a shaped class
+ *   with priority leaves at its times; shaping fields with no delays change
+ *   nothing.
  */
 
 #include "ns3/core-module.h"
@@ -344,9 +350,13 @@ NS_OBJECT_ENSURE_REGISTERED(FieldsTestScheduler);
 
 /// The ranks of a PIFO tree, by level
 using TreeRanks = PifoTree<int>::Ranks;
+/// The shaping times of a PIFO tree, by level
+using TreeTimes = PifoTree<int>::Times;
 
 /// A PIFO tree done the plain way, the reference of the tree tests: each node a
-/// list, the smallest (rank, arrival) found by a linear search
+/// list, the smallest (rank, arrival) found by a linear search. With shaping,
+/// every element is in its node from the push on, with the time from which it
+/// counts: the latest time from its leaf's level up to its own.
 class NaiveTree
 {
   public:
@@ -362,8 +372,14 @@ class NaiveTree
     /// \param leaf the leaf
     /// \param ranks the ranks by level
     /// \param item the item
+    /// \param times the shaping times by level
+    /// \param now the time
     /// \return false if full or the leaf does not exist
-    bool Push(uint32_t leaf, const TreeRanks& ranks, int item)
+    bool Push(uint32_t leaf,
+              const TreeRanks& ranks,
+              int item,
+              const TreeTimes& times = {},
+              uint64_t now = 0)
     {
         if (leaf >= m_shape.GetLeaves() || m_size >= m_capacity)
         {
@@ -371,10 +387,12 @@ class NaiveTree
         }
         uint64_t arrival = m_arrivals++;
         auto node = static_cast<int>(m_shape.GetLeafNode(leaf));
-        m_nodes[node].push_back({ranks[m_shape.GetNode(node).depth], arrival, -1, item});
+        uint64_t entry = std::max(now, times[m_shape.GetNode(node).depth]);
+        m_nodes[node].push_back({ranks[m_shape.GetNode(node).depth], arrival, -1, item, entry});
         for (int p = m_shape.GetNode(node).parent; p >= 0; node = p, p = m_shape.GetNode(p).parent)
         {
-            m_nodes[p].push_back({ranks[m_shape.GetNode(p).depth], arrival, node, 0});
+            entry = std::max(entry, times[m_shape.GetNode(p).depth]);
+            m_nodes[p].push_back({ranks[m_shape.GetNode(p).depth], arrival, node, 0, entry});
         }
         m_size++;
         return true;
@@ -383,24 +401,28 @@ class NaiveTree
     /// \param item gets the item
     /// \param leaf gets its leaf
     /// \param popped gets the rank that each level on the path gave out
-    /// \return false if empty
-    bool Pop(int* item, uint32_t* leaf, TreeRanks* popped)
+    /// \param now the time
+    /// \return false if empty, or all wait
+    bool Pop(int* item, uint32_t* leaf, TreeRanks* popped, uint64_t now = 0)
     {
-        if (m_size == 0)
-        {
-            return false;
-        }
         int node = 0;
         while (true)
         {
             std::vector<Element>& v = m_nodes[node];
-            size_t best = 0;
-            for (size_t i = 1; i < v.size(); i++)
+            size_t best = v.size();
+            for (size_t i = 0; i < v.size(); i++)
             {
-                if (std::tie(v[i].rank, v[i].arrival) < std::tie(v[best].rank, v[best].arrival))
+                if (v[i].entry <= now &&
+                    (best == v.size() ||
+                     std::tie(v[i].rank, v[i].arrival) < std::tie(v[best].rank, v[best].arrival)))
                 {
                     best = i;
                 }
+            }
+            if (best == v.size())
+            {
+                NS_ABORT_MSG_IF(node != 0, "NaiveTree: a reference to a node without elements");
+                return false;
             }
             Element e = v[best];
             v.erase(v.begin() + static_cast<std::ptrdiff_t>(best));
@@ -417,10 +439,23 @@ class NaiveTree
     }
 
     /// \param leaf a leaf
-    /// \return the items in it
+    /// \return the items in it, the waiting ones too
     size_t LeafSize(uint32_t leaf) const
     {
         return m_nodes[m_shape.GetLeafNode(leaf)].size();
+    }
+
+    /// \param now the time
+    /// \return when Pop() can give out an item: now, the time the root's first
+    ///         element counts, or PifoTree's NEVER if empty
+    uint64_t NextDequeueTime(uint64_t now) const
+    {
+        uint64_t next = PifoTree<int>::NEVER;
+        for (const Element& e : m_nodes[0])
+        {
+            next = std::min(next, std::max(e.entry, now));
+        }
+        return next;
     }
 
   private:
@@ -431,6 +466,7 @@ class NaiveTree
         uint64_t arrival; ///< the place in the order of arrival
         int child;        ///< the child it names; -1 for an item
         int item;         ///< the item
+        uint64_t entry;   ///< from when it counts (shaping)
     };
 
     PifoTreeShape m_shape;                     ///< the shape
@@ -1227,22 +1263,129 @@ class PifoTreeTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
- * PifoTree against NaiveTree: random pushes (some to a missing leaf) and pops on
- * four shapes and random capacities, with many equal ranks in every other round:
- * the same items, leaves and ranks given out, and the invariant after each step.
+ * PifoTree with shaping, by hand: a held class lets the other pass and comes at
+ * its time; an element waits for the one below it; a reference names its
+ * class, not an item, so a class reference that comes in lets out the class's
+ * smallest item; in one node, items leave by time, then by rank, and waiting
+ * items count in their leaf and against the capacity; times not after the
+ * push hold nothing.
  */
-class PifoTreeRandomTestCase : public TestCase
+class PifoTreeShapingTestCase : public TestCase
 {
   public:
-    PifoTreeRandomTestCase()
-        : TestCase("PifoTree: random operations give what a plain reference gives")
+    PifoTreeShapingTestCase()
+        : TestCase("PifoTree shaping: waiting elements, their time, the root's next time")
     {
     }
 
   private:
     void DoRun() override
     {
-        std::mt19937_64 rng(42);
+        int item = 0;
+        uint32_t leaf = 0;
+        TreeRanks popped{};
+        std::string why;
+
+        // root(A,B): A's item has the smaller rank, but A's reference in the root
+        // waits until 100
+        PifoTree<int> t(Shape("root(A,B)"), 10);
+        int a = 1;
+        int b = 2;
+        NS_TEST_ASSERT_MSG_EQ(t.Push(0, TreeRanks{1, 0}, a, TreeTimes{100, 0}, 0), true, "Push a");
+        NS_TEST_ASSERT_MSG_EQ(t.Push(1, TreeRanks{5, 0}, b, TreeTimes{}, 0), true, "Push b");
+        NS_TEST_EXPECT_MSG_EQ(t.Waiting(), 1, "A's reference waits");
+        NS_TEST_EXPECT_MSG_EQ(t.LeafSize(0), 1, "A holds its item");
+        NS_TEST_EXPECT_MSG_EQ(t.CheckInvariant(&why), true, why);
+        NS_TEST_EXPECT_MSG_EQ(t.NextDequeueTime(0), 0, "B may leave now");
+        NS_TEST_ASSERT_MSG_EQ(t.Pop(&item, &leaf, &popped, 0), true, "Pop at 0");
+        NS_TEST_EXPECT_MSG_EQ(item, 2, "B passes A");
+        NS_TEST_EXPECT_MSG_EQ(t.Pop(&item, &leaf, &popped, 99), false, "Nothing before 100");
+        NS_TEST_EXPECT_MSG_EQ(t.NextDequeueTime(50), 100, "The root's next time");
+        NS_TEST_ASSERT_MSG_EQ(t.Pop(&item, &leaf, &popped, 100), true, "Pop at 100");
+        NS_TEST_EXPECT_MSG_EQ(item, 1, "A at its time");
+        NS_TEST_EXPECT_MSG_EQ(t.NextDequeueTime(100), PifoTree<int>::NEVER, "Empty");
+
+        // root(A(x)): the leaf's time 50 is later than the root's 30, so the
+        // references above wait until 50 too
+        PifoTree<int> chain(Shape("root(A(x))"), 10);
+        int c = 3;
+        chain.Push(0, TreeRanks{0, 0, 0}, c, TreeTimes{30, 0, 50}, 10);
+        NS_TEST_EXPECT_MSG_EQ(chain.Waiting(), 3, "All three levels wait");
+        NS_TEST_EXPECT_MSG_EQ(chain.NextDequeueTime(10), 50, "Not before the leaf's time");
+        NS_TEST_EXPECT_MSG_EQ(chain.Pop(&item, &leaf, &popped, 40), false, "Not at 40");
+        NS_TEST_EXPECT_MSG_EQ(chain.CheckInvariant(&why), true, why);
+        NS_TEST_EXPECT_MSG_EQ(chain.Pop(&item, &leaf, &popped, 50), true, "At 50");
+        NS_TEST_EXPECT_MSG_EQ(chain.Waiting(), 0, "Nothing waits");
+
+        // A reference names its class, not an item: p1 (rank 9) comes at once; p2
+        // (rank 1) is in A at once, its root reference comes at 100. At 0 the
+        // root's one reference lets out A's smallest item, p2; at 100 p1 follows
+        PifoTree<int> refs(Shape("root(A,B)"), 10);
+        int p1 = 1;
+        int p2 = 2;
+        refs.Push(0, TreeRanks{0, 9}, p1, TreeTimes{}, 0);
+        refs.Push(0, TreeRanks{0, 1}, p2, TreeTimes{100, 0}, 0);
+        NS_TEST_ASSERT_MSG_EQ(refs.Pop(&item, &leaf, &popped, 0), true, "Pop at 0");
+        NS_TEST_EXPECT_MSG_EQ(item, 2, "A's smallest item");
+        NS_TEST_EXPECT_MSG_EQ(refs.Pop(&item, &leaf, &popped, 0), false, "A's reference waits");
+        NS_TEST_EXPECT_MSG_EQ(refs.CheckInvariant(&why), true, why);
+        NS_TEST_ASSERT_MSG_EQ(refs.Pop(&item, &leaf, &popped, 100), true, "Pop at 100");
+        NS_TEST_EXPECT_MSG_EQ(item, 1, "Then p1");
+
+        // Pacing in one node: by time, then by rank; the waiting items count in
+        // the leaf and against the capacity
+        PifoTree<int> paced(Shape("root"), 3);
+        int x = 1;
+        int y = 2;
+        int z = 3;
+        int w = 4;
+        paced.Push(0, TreeRanks{7}, x, TreeTimes{20}, 0);
+        paced.Push(0, TreeRanks{3}, y, TreeTimes{20}, 0);
+        paced.Push(0, TreeRanks{1}, z, TreeTimes{40}, 0);
+        NS_TEST_EXPECT_MSG_EQ(paced.Push(0, TreeRanks{0}, w, TreeTimes{}, 0), false, "Full");
+        NS_TEST_EXPECT_MSG_EQ(paced.LeafSize(0), 3, "The waiting items count in the leaf");
+        std::vector<uint32_t> order;
+        for (uint64_t time : {10, 20, 20, 30, 40})
+        {
+            if (paced.Pop(&item, &leaf, &popped, time))
+            {
+                order.push_back(item);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(order), "2 1 3 ", "By time, then by rank");
+
+        // Times not after the push hold nothing
+        PifoTree<int> early(Shape("root(A,B)"), 10);
+        int q = 5;
+        early.Push(1, TreeRanks{0, 0}, q, TreeTimes{60, 60}, 60);
+        NS_TEST_EXPECT_MSG_EQ(early.Waiting(), 0, "Nothing waits");
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * PifoTree against NaiveTree: random pushes (some to a missing leaf) and pops on
+ * four shapes and random capacities, with many equal ranks in every other round:
+ * the same items, leaves and ranks given out, and the invariant after each step.
+ * With shaping, the time goes on by 0 to 3 per step and each level of a push
+ * waits until a random time (or not, by chance); then also the same next
+ * dequeue time.
+ */
+class PifoTreeRandomTestCase : public TestCase
+{
+  public:
+    /// \param shaping with shaping times
+    explicit PifoTreeRandomTestCase(bool shaping)
+        : TestCase(std::string("PifoTree: random operations give what a plain reference gives") +
+                   (shaping ? ", with shaping" : "")),
+          m_shaping(shaping)
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::mt19937_64 rng(m_shaping ? 43 : 42);
         for (const char* text :
              {"root", "root(a,b)", "root(a(f0,f1),b)", "r(x(a,b,c),y(d(e,f)),g)"})
         {
@@ -1252,8 +1395,13 @@ class PifoTreeRandomTestCase : public TestCase
                 size_t capacity = 1 + rng() % 40;
                 PifoTree<int> tree(shape, capacity);
                 NaiveTree naive(shape, capacity);
+                uint64_t now = 0;
                 for (int op = 0; op < 2000; op++)
                 {
+                    if (m_shaping)
+                    {
+                        now += rng() % 4;
+                    }
                     if (rng() % 100 < 55)
                     {
                         auto leaf = static_cast<uint32_t>(rng() % (shape.GetLeaves() + 1));
@@ -1262,10 +1410,15 @@ class PifoTreeRandomTestCase : public TestCase
                         {
                             r = rng() % (round % 2 ? 5 : 1000);
                         }
+                        TreeTimes times{};
+                        for (uint64_t& t : times)
+                        {
+                            t = m_shaping && rng() % 2 ? now + rng() % 20 : 0;
+                        }
                         int item = op;
-                        bool pushed = tree.Push(leaf, ranks, item);
+                        bool pushed = tree.Push(leaf, ranks, item, times, now);
                         NS_TEST_ASSERT_MSG_EQ(pushed,
-                                              naive.Push(leaf, ranks, op),
+                                              naive.Push(leaf, ranks, op, times, now),
                                               text << ", round " << round << ", push " << op);
                     }
                     else
@@ -1276,9 +1429,9 @@ class PifoTreeRandomTestCase : public TestCase
                         uint32_t leafB = 99;
                         TreeRanks poppedA{};
                         TreeRanks poppedB{};
-                        bool popped = tree.Pop(&a, &leafA, &poppedA);
+                        bool popped = tree.Pop(&a, &leafA, &poppedA, now);
                         NS_TEST_ASSERT_MSG_EQ(popped,
-                                              naive.Pop(&b, &leafB, &poppedB),
+                                              naive.Pop(&b, &leafB, &poppedB, now),
                                               text << ", round " << round << ", pop " << op);
                         NS_TEST_ASSERT_MSG_EQ(a, b, text << ": the item of pop " << op);
                         NS_TEST_ASSERT_MSG_EQ(leafA, leafB, text << ": the leaf of pop " << op);
@@ -1286,19 +1439,28 @@ class PifoTreeRandomTestCase : public TestCase
                                               true,
                                               text << ": the ranks of pop " << op);
                     }
+                    if (m_shaping)
+                    {
+                        NS_TEST_ASSERT_MSG_EQ(tree.NextDequeueTime(now),
+                                              naive.NextDequeueTime(now),
+                                              text << ": the next dequeue time after " << op);
+                    }
                     std::string why;
                     NS_TEST_ASSERT_MSG_EQ(tree.CheckInvariant(&why), true, text << ": " << why);
                 }
             }
         }
     }
+
+    bool m_shaping; ///< with shaping times
 };
 
-/// A frame of program tree: its leaf and its ranks by level
+/// A frame of program tree: its leaf, its ranks and its delays by level
 struct TreeFrame
 {
-    uint8_t leaf;                  ///< the leaf
-    std::array<uint16_t, 3> ranks; ///< rank0 to rank2
+    uint8_t leaf;                     ///< the leaf
+    std::array<uint16_t, 3> ranks;    ///< rank0 to rank2
+    std::array<uint32_t, 3> delays{}; ///< shaping: ns after the ingress, 0 for none
 };
 
 /// Host \p from sends a frame of program tree with \p size bytes of payload
@@ -1311,6 +1473,10 @@ SendTreeFrame(Ptr<SwitchedEthernetHostDevice> from, Address to, uint32_t size, T
     {
         bytes[1 + 2 * i] = frame.ranks[i] >> 8;
         bytes[2 + 2 * i] = frame.ranks[i] & 0xFF;
+        for (size_t j = 0; j < 4; j++)
+        {
+            bytes[12 + 4 * i + j] = (frame.delays[i] >> (24 - 8 * j)) & 0xFF;
+        }
     }
     from->Send(Create<Packet>(bytes.data(), bytes.size()), to, 0x88B5);
 }
@@ -1332,16 +1498,20 @@ Field16(const std::array<uint8_t, 12>& payload, size_t offset)
  * leaf that does not exist: each frame leaves in the order of NaiveTree, with
  * enq_qdepth and deq_qdepth of its leaf and the ranks that the levels gave out
  * (0 below its leaf); the missing leaf is dropped and counted.
- * With QueueBufferSize 4 the full tree drops the arriving frames.
+ * With QueueBufferSize 4 the full tree drops the arriving frames. With
+ * ShapingFields shape0 to shape2 and no delays, all is the same.
  */
 class PifoTreeSchedulerTestCase : public TestCase
 {
   public:
     /// \param queueSize QueueBufferSize
-    explicit PifoTreeSchedulerTestCase(uint32_t queueSize)
+    /// \param shapingFields with ShapingFields (the frames have no delays)
+    PifoTreeSchedulerTestCase(uint32_t queueSize, bool shapingFields)
         : TestCase("PIFO tree: order, queue depths and the ranks the levels gave out" +
-                   std::string(queueSize < 10 ? ", full tree" : "")),
-          m_queueSize(queueSize)
+                   std::string(queueSize < 10 ? ", full tree" : "") +
+                   (shapingFields ? ", shaping fields without delays" : "")),
+          m_queueSize(queueSize),
+          m_shapingFields(shapingFields)
     {
     }
 
@@ -1366,14 +1536,20 @@ class PifoTreeSchedulerTestCase : public TestCase
         std::vector<Arrival> arrivals;
         Options o;
         o.scheduler = "ns3::P4PifoTreeScheduler[Tree=root(a(a1,a2),b)|"
-                      "DequeueRankFields=deq_rank0,deq_rank1,deq_rank2]";
+                      "DequeueRankFields=deq_rank0,deq_rank1,deq_rank2" +
+                      std::string(m_shapingFields ? "|ShapingFields=shape0,shape1,shape2" : "") +
+                      "]";
         o.program = "pifo/tree_v1model.json";
         o.queueSize = m_queueSize;
         Network net = BuildNetwork(o, &arrivals);
         P4CoreV1model* core = net.sw->GetV1ModelCore();
         NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerInputFields()),
                               "scalars.metadata_t.leaf|scalars.metadata_t.rank0|"
-                              "scalars.metadata_t.rank1|scalars.metadata_t.rank2",
+                              "scalars.metadata_t.rank1|scalars.metadata_t.rank2" +
+                                  std::string(m_shapingFields ? "|scalars.metadata_t.shape0|"
+                                                                "scalars.metadata_t.shape1|"
+                                                                "scalars.metadata_t.shape2"
+                                                              : ""),
                               "The input fields: the leaf and three levels");
         NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerOutputFields()),
                               "scalars.metadata_t.deq_rank0|scalars.metadata_t.deq_rank1|"
@@ -1455,6 +1631,7 @@ class PifoTreeSchedulerTestCase : public TestCase
     }
 
     uint32_t m_queueSize; ///< QueueBufferSize
+    bool m_shapingFields; ///< with ShapingFields
 };
 
 /**
@@ -1556,6 +1733,158 @@ class PifoTreeOnePifoTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * Shaping in the switch (ShapingFields; program tree adds a frame's delays to
+ * its ingress timestamp). The switch starts at 1 ms, so its clock is 1 ms
+ * behind the simulation's, and gets a burst 2 ms later (so that a time taken
+ * as a delay, a delay as a time, or the switch's clock as the simulation's, is
+ * far off); frame k has 200 + k bytes, about 17 us at 100 Mbps:
+ * - A held class: Tree root(a,b); a's three frames have the smaller rank, but
+ *   their references in the root wait 500 us; b's three leave first, the port
+ *   is idle until a's time, and a's first frame arrives 500 us after b's first
+ *   (the switch wakes the port).
+ * - Pacing: Tree root; frame k (of six) waits k x 100 us in the leaf, with ranks
+ *   against the order of the frames: they leave in their order, 100 us apart,
+ *   and enq_qdepth and deq_qdepth count the waiting frames.
+ * - A shaped class with priority: Tree root(a,b); a's five frames (rank 0)
+ *   wait 0, 100, ..., 400 us, b's ten (rank 1) do not wait: a's frame k leaves
+ *   no more than a frame of b after its time, and b's fill the gaps in order.
+ */
+class PifoTreeShapingSchedulerTestCase : public TestCase
+{
+  public:
+    PifoTreeShapingSchedulerTestCase()
+        : TestCase("PIFO tree shaping: held frames let others pass and leave at their time")
+    {
+    }
+
+  private:
+    /// \param scheduler QueueScheduler
+    /// \param frames the frames of the burst
+    /// \return the frames that arrived
+    std::vector<Arrival> Run(const std::string& scheduler, const std::vector<TreeFrame>& frames)
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = scheduler;
+        o.program = "pifo/tree_v1model.json";
+        Network net;
+        Simulator::Schedule(MilliSeconds(1), [&]() {
+            net = BuildNetwork(o, &arrivals);
+            for (uint32_t k = 0; k < frames.size(); k++)
+            {
+                Simulator::Schedule(MilliSeconds(2),
+                                    &SendTreeFrame,
+                                    net.sender,
+                                    net.receiver->GetAddress(),
+                                    200 + k,
+                                    frames[k]);
+            }
+        });
+        Simulator::Stop(MilliSeconds(12));
+        Simulator::Run();
+        Simulator::Destroy();
+        return arrivals;
+    }
+
+    /// \param arrivals the arrivals
+    /// \param k a frame
+    /// \return when frame \p k arrived, in us; -1 if it did not
+    static double ArrivalUs(const std::vector<Arrival>& arrivals, uint32_t k)
+    {
+        for (const Arrival& a : arrivals)
+        {
+            if (a.size - 14 - 200 == k)
+            {
+                return a.time.GetSeconds() * 1e6;
+            }
+        }
+        return -1;
+    }
+
+    void DoRun() override
+    {
+        const uint32_t us = 1000; // ns
+
+        // A held class
+        std::vector<TreeFrame> held;
+        for (int k = 0; k < 3; k++)
+        {
+            held.push_back({0, {1, 0, 0}, {500 * us, 0, 0}});
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            held.push_back({1, {5, 0, 0}});
+        }
+        std::vector<Arrival> a =
+            Run("ns3::P4PifoTreeScheduler[Tree=root(a,b)|ShapingFields=shape0]", held);
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(a)), "3 4 5 0 1 2 ", "b passes the held class a");
+        // b's first frame leaves at once; a's first, which came 0.6 us earlier
+        // and 3 bytes shorter, 500 us after its arrival: about 499.2 us later
+        NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, 0) - ArrivalUs(a, 3),
+                                  500.0,
+                                  2.0,
+                                  "a's first frame arrives 500 us after b's first");
+
+        // Pacing
+        std::vector<TreeFrame> paced;
+        for (uint32_t k = 0; k < 6; k++)
+        {
+            paced.push_back({0, {static_cast<uint16_t>(10 - k), 0, 0}, {k * 100 * us, 0, 0}});
+        }
+        a = Run("ns3::P4PifoTreeScheduler[Tree=root|ShapingFields=shape0]", paced);
+        NS_TEST_ASSERT_MSG_EQ(Str(FrameNumbers(a)), "0 1 2 3 4 5 ", "Paced: by time");
+        for (uint32_t k = 1; k < 6; k++)
+        {
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, k) - ArrivalUs(a, k - 1),
+                                      100.0,
+                                      1.0,
+                                      "Paced: frame " << k << " 100 us after frame " << k - 1);
+        }
+        // Frame 0 leaves at once; frame k finds frames 1 to k - 1 waiting in the
+        // leaf, and leaves frames k + 1 to 5 there
+        for (uint32_t k = 0; k < 6; k++)
+        {
+            NS_TEST_EXPECT_MSG_EQ(Field16(a[k].payload, 8),
+                                  (k == 0 ? 0 : k - 1),
+                                  "Paced: enq_qdepth of frame " << k);
+            NS_TEST_EXPECT_MSG_EQ(Field16(a[k].payload, 10),
+                                  (k == 0 ? 0 : 5 - k),
+                                  "Paced: deq_qdepth of frame " << k);
+        }
+
+        // A shaped class with priority
+        std::vector<TreeFrame> shaped;
+        for (uint32_t k = 0; k < 5; k++)
+        {
+            shaped.push_back({0, {0, 0, 0}, {k * 100 * us, 0, 0}});
+        }
+        for (uint32_t k = 0; k < 10; k++)
+        {
+            shaped.push_back({1, {1, 0, 0}});
+        }
+        a = Run("ns3::P4PifoTreeScheduler[Tree=root(a,b)|ShapingFields=shape0]", shaped);
+        NS_TEST_ASSERT_MSG_EQ(a.size(), 15, "All frames arrived");
+        for (uint32_t k = 1; k < 5; k++)
+        {
+            double late = ArrivalUs(a, k) - ArrivalUs(a, 0) - k * 100.0;
+            NS_TEST_EXPECT_MSG_GT_OR_EQ(late, -1.0, "a's frame " << k << " before its time");
+            NS_TEST_EXPECT_MSG_LT_OR_EQ(late, 20.0, "a's frame " << k << " waited too long");
+        }
+        std::vector<uint32_t> b;
+        for (uint32_t k : FrameNumbers(a))
+        {
+            if (k >= 5)
+            {
+                b.push_back(k);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(Str(b), "5 6 7 8 9 10 11 12 13 14 ", "b's frames in their order");
+        NS_TEST_EXPECT_MSG_NE(FrameNumbers(a)[1], 1, "b's frames go between a's");
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The queue schedulers of v1model switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
@@ -1580,9 +1909,13 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new SchedulerFieldsTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeShapeTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeTestCase(), P4SIM_TEST_QUICK);
-        AddTestCase(new PifoTreeRandomTestCase(), P4SIM_TEST_QUICK);
-        AddTestCase(new PifoTreeSchedulerTestCase(128), P4SIM_TEST_QUICK);
-        AddTestCase(new PifoTreeSchedulerTestCase(4), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRandomTestCase(false), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeSchedulerTestCase(128, false), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeSchedulerTestCase(4, false), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeOnePifoTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeShapingTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRandomTestCase(true), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeSchedulerTestCase(128, true), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeShapingSchedulerTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;

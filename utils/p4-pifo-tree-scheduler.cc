@@ -10,6 +10,7 @@
 
 #include "ns3/abort.h"
 #include "ns3/log.h"
+#include "ns3/simulator.h"
 #include "ns3/string.h"
 
 #include <iostream>
@@ -94,6 +95,18 @@ P4PifoTreeScheduler::GetTypeId()
                           "0). Empty: none.",
                           StringValue(""),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_dequeueRankFieldsText),
+                          MakeStringChecker())
+            .AddAttribute("ShapingFields",
+                          "Shaping: fields of the user metadata with a time for each level "
+                          "from the root down, separated by commas (at most one per level; an "
+                          "empty name skips its level): the element of that level (the "
+                          "packet in its leaf, a reference to the child on its path above) "
+                          "enters its node no earlier, so a node is not scheduled before "
+                          "then. In the switch's clock, nanoseconds as "
+                          "ingress_global_timestamp; a time not after the packet's arrival "
+                          "in the queues (0 too) does not hold it. Empty: no shaping.",
+                          StringValue(""),
+                          MakeStringAccessor(&P4PifoTreeScheduler::m_shapingFieldsText),
                           MakeStringChecker());
     return tid;
 }
@@ -126,6 +139,11 @@ P4PifoTreeScheduler::Configure(uint32_t switchId, size_t capacity, size_t nbPrio
                     where << "DequeueRankFields \"" << m_dequeueRankFieldsText << "\" names "
                           << m_dequeueRankFields.size() << " fields; the tree "
                           << m_shape.ToString() << " has " << levels << " levels");
+    m_shapingFields = SplitFields(m_shapingFieldsText);
+    NS_ABORT_MSG_IF(m_shapingFields.size() > levels,
+                    where << "ShapingFields \"" << m_shapingFieldsText << "\" names "
+                          << m_shapingFields.size() << " fields; the tree " << m_shape.ToString()
+                          << " has " << levels << " levels");
     m_trees.clear();
     NS_LOG_INFO(where << "tree " << m_shape.ToString() << ", " << m_shape.GetLeaves() << " leaves, "
                       << levels << " levels");
@@ -140,6 +158,10 @@ P4PifoTreeScheduler::GetInputFields() const
     for (const std::string& name : m_rankFields)
     {
         fields.push_back({"RankFields", name});
+    }
+    for (const std::string& name : m_shapingFields)
+    {
+        fields.push_back({"ShapingFields", name});
     }
     return fields;
 }
@@ -186,7 +208,28 @@ P4PifoTreeScheduler::Enqueue(uint32_t port,
     {
         ranks[i] = meta.fields[1 + i]; // RankFields
     }
-    bool queued = GetTree(port).Push(static_cast<uint32_t>(leaf), ranks, packet);
+    // ShapingFields: from the switch's clock to simulation time in ns; the two
+    // differ by the time the switch started
+    const uint64_t now = Now();
+    Tree::Times times{};
+    for (size_t i = 0; i < m_shapingFields.size(); i++)
+    {
+        uint64_t time = meta.fields[1 + m_rankFields.size() + i];
+        if (time > meta.timestamp)
+        {
+            uint64_t wait = time - meta.timestamp;
+            times[i] = wait < MAX_TIME - now ? now + wait : MAX_TIME;
+            if (times[i] == MAX_TIME && !m_warnedNever)
+            {
+                m_warnedNever = true;
+                std::cerr << "P4sim warning: switch " << m_switchId << ": P4PifoTreeScheduler: "
+                          << "the shaping time " << time << " (level " << i << ") lies beyond "
+                          << "the end of ns-3's time; such a packet never leaves (warned once)"
+                          << std::endl;
+            }
+        }
+    }
+    bool queued = GetTree(port).Push(static_cast<uint32_t>(leaf), ranks, packet, times, now);
     NS_LOG_DEBUG("Switch " << m_switchId << ", port " << port << ": leaf " << leaf << ", rank0 "
                            << ranks[0] << (queued ? " queued" : " dropped (full)"));
     return queued;
@@ -198,7 +241,7 @@ P4PifoTreeScheduler::Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* in
     auto it = m_trees.find(port);
     uint32_t leaf = 0;
     Tree::Ranks popped{};
-    if (it == m_trees.end() || !it->second.Pop(packet, &leaf, &popped))
+    if (it == m_trees.end() || !it->second.Pop(packet, &leaf, &popped, Now()))
     {
         return false;
     }
@@ -214,7 +257,25 @@ P4PifoTreeScheduler::Dequeue(uint32_t port, PacketPtr* packet, P4DequeueInfo* in
 Time
 P4PifoTreeScheduler::GetNextDequeueTime(uint32_t port)
 {
-    return GetSize(port) > 0 ? Time(0) : Time::Max(); // no rate limits
+    auto it = m_trees.find(port);
+    if (it == m_trees.end())
+    {
+        return Time::Max();
+    }
+    const uint64_t now = Now();
+    uint64_t next = it->second.NextDequeueTime(now);
+    if (next == Tree::NEVER)
+    {
+        return Time::Max();
+    }
+    // Not after now: a packet may leave now
+    return next <= now ? Time(0) : NanoSeconds(static_cast<int64_t>(next));
+}
+
+uint64_t
+P4PifoTreeScheduler::Now()
+{
+    return static_cast<uint64_t>(Simulator::Now().GetNanoSeconds());
 }
 
 size_t

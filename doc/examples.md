@@ -55,6 +55,7 @@ port, set up by `SwitchedEthernetHelper`; and **bridge** ports, ordinary ns-3 de
 | `p4-pifo-las` | Least attained service [15]: the rank of a packet is the bytes its TCP flow sent before it, so short flows pass two long ones without the switch knowing flow sizes. Four switches side by side with the same flows: FIFO, SP-PIFO [16] and AIFO [17] (the same ranks on a switch without PIFOs) and the PIFO; it prints the flow completion times of the short flows | v1model | switched Ethernet | `las`, `pifo_approx` |
 | `p4-pifo-edf` | Earliest deadline first: the rank is the arrival time plus the deadline of the packet's class (1, 2 and 4 ms, from the flow table); three UDP flows keep a 100 Mbps port 94 % busy. FIFO, SP-PIFO, AIFO and PIFO side by side; the egress counts the packets that waited longer than their deadline | v1model | switched Ethernet | `edf`, `pifo_approx` |
 | `p4-pifo-hpfq` | Hierarchical fair queueing [18] with a PIFO tree (`QueueScheduler` `ns3::P4PifoTreeScheduler`, `root(a(a1,a2),b)`): classes A and B share a 100 Mbps port 1:1, flows A1 and A2 share class A 1:1; the ingress computes a rank per level and the egress keeps a virtual time per node. Next to it, flat STFQ with weights 1:1:2. Both give 25:25:50 %; when A1 stops, flat STFQ gives B1 two thirds, the tree keeps half for class A | v1model | switched Ethernet | `hpfq`, `stfq` |
+| `p4-pifo-shaping` | Strict priority with a rate limit, by shaping in a PIFO tree [13] (`root(a,b)`, `ShapingFields`): class A has priority, and the ingress gives each of its packets, at the limit's rate, the time from which the root may schedule it. Two UDP flows of 80 Mbps into 100 Mbps: with the limit of 30 Mbps, A gets 30 and B the rest; when B stops, A still gets only 30 and the port idles. Next to it, the same tree without the limit: A takes what it sends | v1model | switched Ethernet | `shaping` |
 | `p4-spine-leaf-topo` | A spine-leaf network with ECMP load balancing (tutorial `load_balance` [7]) | v1model | CSMA and P4 point-to-point | `load_balance` |
 | `p4-topo-fattree` | A k-ary fat tree with generated flow tables (`FattreeTopoHelper`, `BuildFlowtableHelper`); `--model=1` runs ns-3 bridges instead | v1model | CSMA and P4 point-to-point | `fat-tree` |
 | `topo-fattree` | The same fat tree from plain ns-3 nodes, without P4, as a baseline | – | CSMA | – |
@@ -160,6 +161,25 @@ time matters only for the limit on running ahead. A flow or class that pauses an
 sends again starts at its node's virtual time, so there it counts more (not
 measured). Over twelve seeds the tree gives 25.0, 25.0 and 50.0 %, then 49.9 to
 50.1 %; ns-3.49 gives the same numbers.
+
+`p4-pifo-shaping` builds its network twice, with the same two UDP flows of
+80 Mbps; B1 stops after 1 s. The rates of the Ethernet frames that arrived, in
+Mbps (ns-3.39, default arguments; "sent" is what A1 sent in the same time):
+
+| `p4-pifo-shaping` | A1 | B1 | without B1: A1 | port |
+|---|--:|--:|--:|--:|
+| priority (A1 sent 82.9, then 81.3) | 83.0 | 17.0 | 81.3 | 81.3 |
+| priority + shaping, A ≤ 30 Mbps | 30.0 | 70.0 | 30.0 | 30.0 |
+
+The shaper is `shape0`: the ingress keeps, per class, the time from which the
+class's next packet may go, and moves it on by the packet's length at the limit;
+the root does not see the packet's class before that time, so B goes first even
+though A has priority. Each class may have 32 packets in the queues; the ingress
+drops more, so a held class does not fill the tree, whose buffer the classes
+share. A weight instead of the limit would give A the whole port once B stops;
+the shaper does not. Over twelve seeds A gets 30.0 Mbps in both phases, and
+ns-3.49 gives the same numbers; with `--limit=10Mbps` or `50Mbps` A gets that
+limit, with `90Mbps` (more than it sends) what it sends.
 
 Results of the examples in the paper are in
 [p4sim-artifact-icns3](https://github.com/HapCommSys/p4sim-artifact-icns3).
