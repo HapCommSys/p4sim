@@ -50,6 +50,9 @@ struct P4QueueMetadata
     /// The switch's clock when the packet enters the queues: nanoseconds since
     /// the switch started, the clock of ingress_global_timestamp
     uint64_t timestamp{0};
+    /// The packet's length in bytes when it enters the queues: the frame as it
+    /// entered the switch, standard_metadata.packet_length
+    uint32_t bytes{0};
     /// The values of the input fields (P4QueueScheduler::GetInputFields()), in
     /// their order; the rest are 0
     std::array<uint64_t, MAX_FIELDS> fields{};

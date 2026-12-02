@@ -4,21 +4,9 @@
       "name" : "scalars_0",
       "id" : 0,
       "fields" : [
-        ["tmp", 32, false],
-        ["tmp_0", 64, false],
-        ["tmp_1", 32, false],
-        ["n_0", 32, false],
-        ["d_0", 32, false],
-        ["cost_0", 64, false],
-        ["next_0", 64, false],
-        ["tmp_2", 32, false],
-        ["n_1", 32, false],
         ["metadata_t.leaf", 32, false],
         ["metadata_t.rank0", 64, false],
-        ["metadata_t.rank1", 64, false],
-        ["metadata_t.shape0", 64, false],
-        ["metadata_t.counted", 1, false],
-        ["_padding_0", 7, false]
+        ["metadata_t.rank1", 64, false]
       ]
     },
     {
@@ -193,7 +181,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "shaping.p4",
-        "line" : 170,
+        "line" : 115,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -203,64 +191,31 @@
   ],
   "meter_arrays" : [],
   "counter_arrays" : [],
-  "register_arrays" : [
-    {
-      "name" : "shape_cost",
-      "id" : 0,
-      "source_info" : {
-        "filename" : "shaping.p4",
-        "line" : 67,
-        "column" : 21,
-        "source_fragment" : "shape_cost"
-      },
-      "size" : 2,
-      "bitwidth" : 64
-    },
-    {
-      "name" : "shape_next",
-      "id" : 1,
-      "source_info" : {
-        "filename" : "shaping.p4",
-        "line" : 68,
-        "column" : 21,
-        "source_fragment" : "shape_next"
-      },
-      "size" : 2,
-      "bitwidth" : 64
-    },
-    {
-      "name" : "backlog",
-      "id" : 2,
-      "source_info" : {
-        "filename" : "shaping.p4",
-        "line" : 69,
-        "column" : 21,
-        "source_fragment" : "backlog"
-      },
-      "size" : 2,
-      "bitwidth" : 32
-    },
-    {
-      "name" : "limit_drops",
-      "id" : 3,
-      "source_info" : {
-        "filename" : "shaping.p4",
-        "line" : 70,
-        "column" : 21,
-        "source_fragment" : "limit_drops"
-      },
-      "size" : 2,
-      "bitwidth" : 32
-    }
-  ],
+  "register_arrays" : [],
   "calculations" : [],
   "learn_lists" : [],
   "actions" : [
     {
-      "name" : "NoAction",
+      "name" : "MyIngress.drop",
       "id" : 0,
       "runtime_data" : [],
-      "primitives" : []
+      "primitives" : [
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "shaping.p4",
+            "line" : 72,
+            "column" : 8,
+            "source_fragment" : "mark_to_drop(std)"
+          }
+        }
+      ]
     },
     {
       "name" : "MyIngress.drop",
@@ -277,73 +232,7 @@
           ],
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 94,
-            "column" : 8,
-            "source_fragment" : "mark_to_drop(std)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "MyIngress.drop",
-      "id" : 2,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "mark_to_drop",
-          "parameters" : [
-            {
-              "type" : "header",
-              "value" : "standard_metadata"
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 94,
-            "column" : 8,
-            "source_fragment" : "mark_to_drop(std)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "MyIngress.drop",
-      "id" : 3,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "mark_to_drop",
-          "parameters" : [
-            {
-              "type" : "header",
-              "value" : "standard_metadata"
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 94,
-            "column" : 8,
-            "source_fragment" : "mark_to_drop(std)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "MyIngress.drop",
-      "id" : 4,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "mark_to_drop",
-          "parameters" : [
-            {
-              "type" : "header",
-              "value" : "standard_metadata"
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 94,
+            "line" : 72,
             "column" : 8,
             "source_fragment" : "mark_to_drop(std)"
           }
@@ -352,7 +241,7 @@
     },
     {
       "name" : "MyIngress.forward",
-      "id" : 5,
+      "id" : 2,
       "runtime_data" : [
         {
           "name" : "port",
@@ -374,7 +263,7 @@
           ],
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 97,
+            "line" : 75,
             "column" : 8,
             "source_fragment" : "std.egress_spec = port"
           }
@@ -383,7 +272,7 @@
     },
     {
       "name" : "MyIngress.set_class",
-      "id" : 6,
+      "id" : 3,
       "runtime_data" : [
         {
           "name" : "cls",
@@ -409,7 +298,7 @@
           ],
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 107,
+            "line" : 85,
             "column" : 8,
             "source_fragment" : "meta.leaf = cls"
           }
@@ -428,596 +317,9 @@
           ],
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 108,
+            "line" : 86,
             "column" : 8,
             "source_fragment" : "meta.rank0 = priority"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping133",
-      "id" : 7,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "register_read",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "d_0"]
-            },
-            {
-              "type" : "register_array",
-              "value" : "limit_drops"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 133,
-            "column" : 12,
-            "source_fragment" : "limit_drops.read(d, meta.leaf)"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "+",
-                      "left" : {
-                        "type" : "field",
-                        "value" : ["scalars", "d_0"]
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0x00000001"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 134,
-            "column" : 41,
-            "source_fragment" : "d + 1"
-          }
-        },
-        {
-          "op" : "register_write",
-          "parameters" : [
-            {
-              "type" : "register_array",
-              "value" : "limit_drops"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 134,
-            "column" : 12,
-            "source_fragment" : "limit_drops.write(meta.leaf, d + 1)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping147",
-      "id" : 8,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "next_0"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "<<",
-                      "left" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "&",
-                          "left" : {
-                            "type" : "field",
-                            "value" : ["standard_metadata", "ingress_global_timestamp"]
-                          },
-                          "right" : {
-                            "type" : "hexstr",
-                            "value" : "0xffffffffffffffff"
-                          }
-                        }
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xa"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffffffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 147,
-            "column" : 16,
-            "source_fragment" : "next = now"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping145",
-      "id" : 9,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "register_read",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "next_0"]
-            },
-            {
-              "type" : "register_array",
-              "value" : "shape_next"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 145,
-            "column" : 12,
-            "source_fragment" : "shape_next.read(next, meta.leaf)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping149",
-      "id" : 10,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.shape0"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : ">>",
-                      "left" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "&",
-                          "left" : {
-                            "type" : "expression",
-                            "value" : {
-                              "op" : "+",
-                              "left" : {
-                                "type" : "field",
-                                "value" : ["scalars", "next_0"]
-                              },
-                              "right" : {
-                                "type" : "hexstr",
-                                "value" : "0x00000000000003ff"
-                              }
-                            }
-                          },
-                          "right" : {
-                            "type" : "hexstr",
-                            "value" : "0xffffffffffffffff"
-                          }
-                        }
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xa"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffffffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 149,
-            "column" : 12,
-            "source_fragment" : "meta.shape0 = (next + 1023) >> 10"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_0"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "+",
-                      "left" : {
-                        "type" : "field",
-                        "value" : ["scalars", "next_0"]
-                      },
-                      "right" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "&",
-                          "left" : {
-                            "type" : "expression",
-                            "value" : {
-                              "op" : "*",
-                              "left" : {
-                                "type" : "expression",
-                                "value" : {
-                                  "op" : "&",
-                                  "left" : {
-                                    "type" : "field",
-                                    "value" : ["standard_metadata", "packet_length"]
-                                  },
-                                  "right" : {
-                                    "type" : "hexstr",
-                                    "value" : "0xffffffffffffffff"
-                                  }
-                                }
-                              },
-                              "right" : {
-                                "type" : "field",
-                                "value" : ["scalars", "cost_0"]
-                              }
-                            }
-                          },
-                          "right" : {
-                            "type" : "hexstr",
-                            "value" : "0xffffffffffffffff"
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffffffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 150,
-            "column" : 40,
-            "source_fragment" : "next + (bit<64>) std.packet_length * cost"
-          }
-        },
-        {
-          "op" : "register_write",
-          "parameters" : [
-            {
-              "type" : "register_array",
-              "value" : "shape_next"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_0"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 150,
-            "column" : 12,
-            "source_fragment" : "shape_next.write(meta.leaf, next + (bit<64>) std.packet_length * cost)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping138",
-      "id" : 11,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_1"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "+",
-                      "left" : {
-                        "type" : "field",
-                        "value" : ["scalars", "n_0"]
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0x00000001"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 138,
-            "column" : 33,
-            "source_fragment" : "n + 1"
-          }
-        },
-        {
-          "op" : "register_write",
-          "parameters" : [
-            {
-              "type" : "register_array",
-              "value" : "backlog"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_1"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 138,
-            "column" : 8,
-            "source_fragment" : "backlog.write(meta.leaf, n + 1)"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.counted"]
-            },
-            {
-              "type" : "hexstr",
-              "value" : "0x01"
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 139,
-            "column" : 8,
-            "source_fragment" : "meta.counted = 1"
-          }
-        },
-        {
-          "op" : "register_read",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "cost_0"]
-            },
-            {
-              "type" : "register_array",
-              "value" : "shape_cost"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 141,
-            "column" : 8,
-            "source_fragment" : "shape_cost.read(cost, meta.leaf)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping130",
-      "id" : 12,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "register_read",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "n_0"]
-            },
-            {
-              "type" : "register_array",
-              "value" : "backlog"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 130,
-            "column" : 8,
-            "source_fragment" : "backlog.read(n, meta.leaf)"
-          }
-        }
-      ]
-    },
-    {
-      "name" : "shaping160",
-      "id" : 13,
-      "runtime_data" : [],
-      "primitives" : [
-        {
-          "op" : "register_read",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "n_1"]
-            },
-            {
-              "type" : "register_array",
-              "value" : "backlog"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 160,
-            "column" : 12,
-            "source_fragment" : "backlog.read(n, meta.leaf)"
-          }
-        },
-        {
-          "op" : "assign",
-          "parameters" : [
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_2"]
-            },
-            {
-              "type" : "expression",
-              "value" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "+",
-                      "left" : {
-                        "type" : "field",
-                        "value" : ["scalars", "n_1"]
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xffffffff"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffff"
-                  }
-                }
-              }
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 161,
-            "column" : 37,
-            "source_fragment" : "n - 1"
-          }
-        },
-        {
-          "op" : "register_write",
-          "parameters" : [
-            {
-              "type" : "register_array",
-              "value" : "backlog"
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "metadata_t.leaf"]
-            },
-            {
-              "type" : "field",
-              "value" : ["scalars", "tmp_2"]
-            }
-          ],
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 161,
-            "column" : 12,
-            "source_fragment" : "backlog.write(meta.leaf, n - 1)"
           }
         }
       ]
@@ -1029,7 +331,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "shaping.p4",
-        "line" : 91,
+        "line" : 69,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
@@ -1040,7 +342,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 99,
+            "line" : 77,
             "column" : 10,
             "source_fragment" : "ipv4_route"
           },
@@ -1058,7 +360,7 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [5, 1],
+          "action_ids" : [2, 0],
           "actions" : ["MyIngress.forward", "MyIngress.drop"],
           "base_default_next" : null,
           "next_tables" : {
@@ -1066,7 +368,7 @@
             "__HIT__" : "MyIngress.flow_class"
           },
           "default_entry" : {
-            "action_id" : 1,
+            "action_id" : 0,
             "action_const" : false,
             "action_data" : [],
             "action_entry_const" : false
@@ -1077,7 +379,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 110,
+            "line" : 88,
             "column" : 10,
             "source_fragment" : "flow_class"
           },
@@ -1095,84 +397,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [6, 0],
-          "actions" : ["MyIngress.set_class", "NoAction"],
+          "action_ids" : [3],
+          "actions" : ["MyIngress.set_class"],
           "base_default_next" : null,
           "next_tables" : {
-            "__HIT__" : "tbl_shaping130",
-            "__MISS__" : "tbl_drop_0"
+            "MyIngress.set_class" : null
           },
           "default_entry" : {
-            "action_id" : 0,
+            "action_id" : 3,
             "action_const" : false,
-            "action_data" : [],
+            "action_data" : ["0x1", "0x1"],
             "action_entry_const" : false
           }
         },
         {
-          "name" : "tbl_shaping130",
+          "name" : "tbl_drop",
           "id" : 2,
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 130,
-            "column" : 8,
-            "source_fragment" : "backlog.read(n, meta.leaf)"
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [12],
-          "actions" : ["shaping130"],
-          "base_default_next" : "node_6",
-          "next_tables" : {
-            "shaping130" : "node_6"
-          },
-          "default_entry" : {
-            "action_id" : 12,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_shaping133",
-          "id" : 3,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 133,
-            "column" : 12,
-            "source_fragment" : "limit_drops.read(d, meta.leaf); ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [7],
-          "actions" : ["shaping133"],
-          "base_default_next" : "tbl_drop",
-          "next_tables" : {
-            "shaping133" : "tbl_drop"
-          },
-          "default_entry" : {
-            "action_id" : 7,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_drop",
-          "id" : 4,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 135,
+            "line" : 97,
             "column" : 12,
             "source_fragment" : "drop()"
           },
@@ -1183,188 +426,14 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [2],
+          "action_ids" : [1],
           "actions" : ["MyIngress.drop"],
           "base_default_next" : null,
           "next_tables" : {
             "MyIngress.drop" : null
           },
           "default_entry" : {
-            "action_id" : 2,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_shaping138",
-          "id" : 5,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 138,
-            "column" : 8,
-            "source_fragment" : "backlog.write(meta.leaf, n + 1); ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [11],
-          "actions" : ["shaping138"],
-          "base_default_next" : "node_10",
-          "next_tables" : {
-            "shaping138" : "node_10"
-          },
-          "default_entry" : {
-            "action_id" : 11,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_shaping145",
-          "id" : 6,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 145,
-            "column" : 12,
-            "source_fragment" : "shape_next.read(next, meta.leaf)"
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [9],
-          "actions" : ["shaping145"],
-          "base_default_next" : "node_12",
-          "next_tables" : {
-            "shaping145" : "node_12"
-          },
-          "default_entry" : {
-            "action_id" : 9,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_shaping147",
-          "id" : 7,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 147,
-            "column" : 21,
-            "source_fragment" : "="
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [8],
-          "actions" : ["shaping147"],
-          "base_default_next" : "tbl_shaping149",
-          "next_tables" : {
-            "shaping147" : "tbl_shaping149"
-          },
-          "default_entry" : {
-            "action_id" : 8,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_shaping149",
-          "id" : 8,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 149,
-            "column" : 24,
-            "source_fragment" : "= (next + 1023) >> 10; ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [10],
-          "actions" : ["shaping149"],
-          "base_default_next" : null,
-          "next_tables" : {
-            "shaping149" : null
-          },
-          "default_entry" : {
-            "action_id" : 10,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_drop_0",
-          "id" : 9,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 126,
-            "column" : 12,
-            "source_fragment" : "drop()"
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [3],
-          "actions" : ["MyIngress.drop"],
-          "base_default_next" : null,
-          "next_tables" : {
-            "MyIngress.drop" : null
-          },
-          "default_entry" : {
-            "action_id" : 3,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        },
-        {
-          "name" : "tbl_drop_1",
-          "id" : 10,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 119,
-            "column" : 12,
-            "source_fragment" : "drop()"
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [4],
-          "actions" : ["MyIngress.drop"],
-          "base_default_next" : null,
-          "next_tables" : {
-            "MyIngress.drop" : null
-          },
-          "default_entry" : {
-            "action_id" : 4,
+            "action_id" : 1,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -1378,7 +447,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "shaping.p4",
-            "line" : 118,
+            "line" : 96,
             "column" : 13,
             "source_fragment" : "hdr.ipv4.isValid()"
           },
@@ -1394,115 +463,7 @@
             }
           },
           "true_next" : "MyIngress.ipv4_route",
-          "false_next" : "tbl_drop_1"
-        },
-        {
-          "name" : "node_6",
-          "id" : 1,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 131,
-            "column" : 12,
-            "source_fragment" : "n >= CLASS_LIMIT"
-          },
-          "expression" : {
-            "type" : "expression",
-            "value" : {
-              "op" : ">=",
-              "left" : {
-                "type" : "field",
-                "value" : ["scalars", "n_0"]
-              },
-              "right" : {
-                "type" : "hexstr",
-                "value" : "0x00000020"
-              }
-            }
-          },
-          "true_next" : "tbl_shaping133",
-          "false_next" : "tbl_shaping138"
-        },
-        {
-          "name" : "node_10",
-          "id" : 2,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 142,
-            "column" : 12,
-            "source_fragment" : "cost != 0"
-          },
-          "expression" : {
-            "type" : "expression",
-            "value" : {
-              "op" : "!=",
-              "left" : {
-                "type" : "field",
-                "value" : ["scalars", "cost_0"]
-              },
-              "right" : {
-                "type" : "hexstr",
-                "value" : "0x0000000000000000"
-              }
-            }
-          },
-          "false_next" : null,
-          "true_next" : "tbl_shaping145"
-        },
-        {
-          "name" : "node_12",
-          "id" : 3,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 146,
-            "column" : 16,
-            "source_fragment" : "next < now"
-          },
-          "expression" : {
-            "type" : "expression",
-            "value" : {
-              "op" : "<",
-              "left" : {
-                "type" : "field",
-                "value" : ["scalars", "next_0"]
-              },
-              "right" : {
-                "type" : "expression",
-                "value" : {
-                  "op" : "&",
-                  "left" : {
-                    "type" : "expression",
-                    "value" : {
-                      "op" : "<<",
-                      "left" : {
-                        "type" : "expression",
-                        "value" : {
-                          "op" : "&",
-                          "left" : {
-                            "type" : "field",
-                            "value" : ["standard_metadata", "ingress_global_timestamp"]
-                          },
-                          "right" : {
-                            "type" : "hexstr",
-                            "value" : "0xffffffffffffffff"
-                          }
-                        }
-                      },
-                      "right" : {
-                        "type" : "hexstr",
-                        "value" : "0xa"
-                      }
-                    }
-                  },
-                  "right" : {
-                    "type" : "hexstr",
-                    "value" : "0xffffffffffffffff"
-                  }
-                }
-              }
-            }
-          },
-          "true_next" : "tbl_shaping147",
-          "false_next" : "tbl_shaping149"
+          "false_next" : "tbl_drop"
         }
       ]
     },
@@ -1511,71 +472,14 @@
       "id" : 1,
       "source_info" : {
         "filename" : "shaping.p4",
-        "line" : 155,
+        "line" : 106,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "node_19",
-      "tables" : [
-        {
-          "name" : "tbl_shaping160",
-          "id" : 11,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 160,
-            "column" : 12,
-            "source_fragment" : "backlog.read(n, meta.leaf); ..."
-          },
-          "key" : [],
-          "match_type" : "exact",
-          "type" : "simple",
-          "max_size" : 1024,
-          "with_counters" : false,
-          "support_timeout" : false,
-          "direct_meters" : null,
-          "action_ids" : [13],
-          "actions" : ["shaping160"],
-          "base_default_next" : null,
-          "next_tables" : {
-            "shaping160" : null
-          },
-          "default_entry" : {
-            "action_id" : 13,
-            "action_const" : true,
-            "action_data" : [],
-            "action_entry_const" : true
-          }
-        }
-      ],
+      "init_table" : null,
+      "tables" : [],
       "action_profiles" : [],
-      "conditionals" : [
-        {
-          "name" : "node_19",
-          "id" : 4,
-          "source_info" : {
-            "filename" : "shaping.p4",
-            "line" : 158,
-            "column" : 12,
-            "source_fragment" : "meta.counted == 1"
-          },
-          "expression" : {
-            "type" : "expression",
-            "value" : {
-              "op" : "==",
-              "left" : {
-                "type" : "field",
-                "value" : ["scalars", "metadata_t.counted"]
-              },
-              "right" : {
-                "type" : "hexstr",
-                "value" : "0x01"
-              }
-            }
-          },
-          "false_next" : null,
-          "true_next" : "tbl_shaping160"
-        }
-      ]
+      "conditionals" : []
     }
   ],
   "checksums" : [],

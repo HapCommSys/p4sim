@@ -868,6 +868,7 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
                         ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
                         : 0u;
     meta.timestamp = GetTimeStamp();
+    meta.bytes = static_cast<uint32_t>(packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
     for (size_t i = 0; i < m_inputFields.size(); i++)
     {
         if (!m_inputFields[i].empty())

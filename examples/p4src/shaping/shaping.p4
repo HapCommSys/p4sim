@@ -2,33 +2,18 @@
 // Copyright (c) 2026 TU Dresden. Author: Mingyu Ma <mingyu.ma@tu-dresden.de>
 
 // Strict priority with a rate limit, with ns3::P4PifoTreeScheduler (example
-// p4-pifo-shaping), Tree root(a,b) and ShapingFields shape0. The leaves a and b
-// hold the packets of the classes A and B, first come first served (rank1 0).
+// p4-pifo-shaping), Tree root(a,b). The leaves a and b hold the packets of the
+// classes A and B, first come first served (rank1 0).
 // - rank0, at the root: the class's priority (flow_class), so the root sends A
-//   before B whenever it may.
-// - shape0: from when the root may schedule the reference to the packet's
-//   class. A class with a rate limit (register shape_cost, written by the
-//   example) spaces its references by the lengths of its packets at that rate,
-//   so it never leaves faster, not even when the port has nothing else to send.
-//   The ingress keeps this time in ns x 1024 (no division at run time); a class
-//   that was idle starts again from now, without credit for the idle time.
-// - A class may have at most CLASS_LIMIT packets in the queues: the ingress
-//   drops more (limit_drops), so that a class that waits does not fill the
-//   buffer of the tree, which the classes share. backlog counts them; the
-//   egress takes a packet off. QueueBufferSize (128 by default) must hold
-//   CLASS_LIMIT packets of each class: a packet that the full tree dropped
-//   would stay counted.
-// - A packet without a class is dropped: in leaf a without a time, its
-//   reference in the root would let one of class A's waiting packets out
-//   early (a reference names a node, not a packet).
-// The registers count per class, over all ports: the example sends all of a
-// class through one port. A program with a class on several ports would index
-// them by port and class.
+//   before B whenever it may. A packet of no class goes to B.
+// The program only classifies. The rate limit of A and the backlog limits are
+// attributes of the scheduler, which the example sets: NodeRates=a:30Mbps (the
+// token bucket of node a: the root schedules a no faster) and
+// NodeLimits=a:32,b:32 (at most 32 packets per class, so that a class that
+// waits does not fill the buffer of the tree, which the classes share).
 
 #include <core.p4>
 #include <v1model.p4>
-
-const bit<32> CLASS_LIMIT = 32; // packets of a class in the queues
 
 header ethernet_t {
     bit<48> dstAddr;
@@ -57,17 +42,10 @@ struct headers_t {
 }
 
 struct metadata_t {
-    bit<32> leaf;    // LeafField: the class, a = 0, b = 1
-    bit<64> rank0;   // RankFields: the class's priority at the root
-    bit<64> rank1;   //   in the class's leaf: 0, first come first served
-    bit<64> shape0;  // ShapingFields: from when the root may schedule it (ns)
-    bit<1>  counted; // in backlog
+    bit<32> leaf;  // LeafField: the class, a = 0, b = 1
+    bit<64> rank0; // RankFields: the class's priority at the root
+    bit<64> rank1; //   in the class's leaf: 0, first come first served
 }
-
-register<bit<64>>(2) shape_cost;  // per class: ns per byte x 1024 at its rate limit; 0: none
-register<bit<64>>(2) shape_next;  // per class: from when its next packet may go, ns x 1024
-register<bit<32>>(2) backlog;     // per class: its packets in the queues
-register<bit<32>>(2) limit_drops; // per class: packets dropped for CLASS_LIMIT
 
 parser MyParser(packet_in pkt, out headers_t hdr, inout metadata_t meta,
                 inout standard_metadata_t std) {
@@ -109,8 +87,8 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
     }
     table flow_class {
         key = { hdr.ipv4.srcAddr: exact; }
-        actions = { set_class; NoAction; }
-        default_action = NoAction();
+        actions = { set_class; }
+        default_action = set_class(1, 1); // class B
         size = 8;
     }
 
@@ -119,48 +97,15 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
             drop();
             return;
         }
-        if (!ipv4_route.apply().hit) {
-            return; // dropped by the default action
-        }
-        if (!flow_class.apply().hit) {
-            drop();
-            return;
-        }
-        bit<32> n;
-        backlog.read(n, meta.leaf);
-        if (n >= CLASS_LIMIT) {
-            bit<32> d;
-            limit_drops.read(d, meta.leaf);
-            limit_drops.write(meta.leaf, d + 1);
-            drop();
-            return;
-        }
-        backlog.write(meta.leaf, n + 1);
-        meta.counted = 1;
-        bit<64> cost;
-        shape_cost.read(cost, meta.leaf);
-        if (cost != 0) {
-            bit<64> now = ((bit<64>) std.ingress_global_timestamp) << 10;
-            bit<64> next;
-            shape_next.read(next, meta.leaf);
-            if (next < now) {
-                next = now;
-            }
-            meta.shape0 = (next + 1023) >> 10;
-            shape_next.write(meta.leaf, next + (bit<64>) std.packet_length * cost);
+        if (ipv4_route.apply().hit) {
+            flow_class.apply();
         }
     }
 }
 
 control MyEgress(inout headers_t hdr, inout metadata_t meta,
                  inout standard_metadata_t std) {
-    apply {
-        if (meta.counted == 1) {
-            bit<32> n;
-            backlog.read(n, meta.leaf);
-            backlog.write(meta.leaf, n - 1);
-        }
-    }
+    apply { }
 }
 
 control MyComputeChecksum(inout headers_t hdr, inout metadata_t meta) {

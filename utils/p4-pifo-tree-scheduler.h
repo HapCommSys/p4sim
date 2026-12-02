@@ -16,6 +16,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ns3
@@ -47,12 +48,24 @@ namespace ns3
  * at least as long as the one below it. The port stays idle while all its
  * packets wait (non-work-conserving), and the switch wakes it when the next one
  * may leave. The times are in the switch's clock (ns, as
- * ingress_global_timestamp), so the ingress computes them, for example a rate
- * limit per class (see p4-pifo-shaping). A reference names a node, not a
+ * ingress_global_timestamp), so the ingress computes them, for example to pace
+ * each flow (doc/switch.md); a fixed rate per node needs no P4 code (NodeRates,
+ * below). A reference names a node, not a
  * packet: a packet of a shaped class without a time lets one of the class's
  * waiting packets out at once. Unlike the paper, where the
  * parent's transactions run when the element comes out of the shaper, all ranks
  * are computed in the ingress.
+ *
+ * Token buckets and backlog limits per node, without P4 code (NodeRates,
+ * NodeLimits): a node's rate limits how often its parent schedules it, with a
+ * burst in bytes; the root's rate shapes the port. A node's limit caps the
+ * packets in its subtree; more are dropped when they arrive. With ShapingFields
+ * too, an element waits for the P4 program's time, then for the bucket.
+ * The buckets count the frame's bytes as they entered the switch
+ * (packet_length). A reference names a node: a bucket counts the bytes of the
+ * packet whose reference it holds, so it counts the bytes that leave exactly
+ * when the node sends its packets in their order of arrival and no
+ * ShapingFields time holds the references to it.
  *
  * Each tree holds QueueBufferSize packets, for the whole port, the waiting ones
  * too; a full tree, or a leaf that does not exist, drops the arriving packet.
@@ -102,8 +115,32 @@ class P4PifoTreeScheduler : public P4QueueScheduler
     /// \return the packets dropped because their leaf does not exist
     uint64_t GetLeafDrops() const;
 
+    /// \param node the name of a node of the tree
+    /// \return the packets dropped because \p node held its limit (NodeLimits),
+    ///         at all ports
+    uint64_t GetNodeDrops(const std::string& node) const;
+
   private:
     using Tree = PifoTree<PacketPtr>; ///< the tree of a port
+
+    /// A token bucket of NodeRates
+    struct NodeRate
+    {
+        uint32_t node;  ///< the node
+        uint64_t rate;  ///< bit/s
+        uint64_t burst; ///< bytes
+    };
+
+    /// \param text "node:rate[:burst],..."
+    /// \param where for messages
+    /// \return the token buckets; aborts on a mistake
+    std::vector<NodeRate> ParseNodeRates(const std::string& text, const std::string& where) const;
+
+    /// \param text "node:packets,..."
+    /// \param where for messages
+    /// \return the limit of each node named; aborts on a mistake
+    std::vector<std::pair<uint32_t, size_t>> ParseNodeLimits(const std::string& text,
+                                                             const std::string& where) const;
 
     /// \return the simulation time in ns, the clock of the trees
     static uint64_t Now();
@@ -123,21 +160,25 @@ class P4PifoTreeScheduler : public P4QueueScheduler
     /// Print once per command that \p command does not apply to PIFO trees
     void WarnIgnored(const std::string& command);
 
-    std::string m_treeText;                       ///< "Tree" attribute
-    std::string m_leafField;                      ///< "LeafField" attribute
-    std::string m_rankFieldsText;                 ///< "RankFields" attribute
-    std::string m_dequeueRankFieldsText;          ///< "DequeueRankFields" attribute
-    std::string m_shapingFieldsText;              ///< "ShapingFields" attribute
-    PifoTreeShape m_shape;                        ///< the shape, from Tree
-    std::vector<std::string> m_rankFields;        ///< a field per level, from RankFields
-    std::vector<std::string> m_dequeueRankFields; ///< from DequeueRankFields
-    std::vector<std::string> m_shapingFields;     ///< from ShapingFields
-    uint32_t m_switchId{0};                       ///< for messages
-    size_t m_capacity{0};                         ///< the capacity of a new tree
-    std::unordered_map<size_t, Tree> m_trees;     ///< by port
-    uint64_t m_leafDrops{0};                      ///< packets with a leaf that does not exist
-    bool m_warnedNever{false};                    ///< warned of a time beyond ns-3's end
-    std::set<std::string> m_warned;               ///< the commands warned about
+    std::string m_treeText;                                ///< "Tree" attribute
+    std::string m_leafField;                               ///< "LeafField" attribute
+    std::string m_rankFieldsText;                          ///< "RankFields" attribute
+    std::string m_dequeueRankFieldsText;                   ///< "DequeueRankFields" attribute
+    std::string m_shapingFieldsText;                       ///< "ShapingFields" attribute
+    std::string m_nodeRatesText;                           ///< "NodeRates" attribute
+    std::string m_nodeLimitsText;                          ///< "NodeLimits" attribute
+    PifoTreeShape m_shape;                                 ///< the shape, from Tree
+    std::vector<NodeRate> m_nodeRates;                     ///< from NodeRates
+    std::vector<std::pair<uint32_t, size_t>> m_nodeLimits; ///< from NodeLimits
+    std::vector<std::string> m_rankFields;                 ///< a field per level, from RankFields
+    std::vector<std::string> m_dequeueRankFields;          ///< from DequeueRankFields
+    std::vector<std::string> m_shapingFields;              ///< from ShapingFields
+    uint32_t m_switchId{0};                                ///< for messages
+    size_t m_capacity{0};                                  ///< the capacity of a new tree
+    std::unordered_map<size_t, Tree> m_trees;              ///< by port
+    uint64_t m_leafDrops{0};        ///< packets with a leaf that does not exist
+    bool m_warnedNever{false};      ///< warned of a time beyond ns-3's end
+    std::set<std::string> m_warned; ///< the commands warned about
 };
 
 } // namespace ns3
