@@ -10,7 +10,10 @@
         ["metadata_t.rank2", 64, false],
         ["metadata_t.deq_rank0", 64, false],
         ["metadata_t.deq_rank1", 64, false],
-        ["metadata_t.deq_rank2", 64, false]
+        ["metadata_t.deq_rank2", 64, false],
+        ["metadata_t.shape0", 64, false],
+        ["metadata_t.shape1", 64, false],
+        ["metadata_t.shape2", 64, false]
       ]
     },
     {
@@ -56,7 +59,10 @@
         ["rank2", 16, false],
         ["unused", 8, false],
         ["enqDepth", 16, false],
-        ["deqDepth", 16, false]
+        ["deqDepth", 16, false],
+        ["delay0", 32, false],
+        ["delay1", 32, false],
+        ["delay2", 32, false]
       ]
     }
   ],
@@ -180,7 +186,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "tree_v1model.p4",
-        "line" : 93,
+        "line" : 112,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -195,8 +201,77 @@
   "learn_lists" : [],
   "actions" : [
     {
-      "name" : "tree_v1model67",
+      "name" : "tree_v1model83",
       "id" : 0,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.shape0"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["standard_metadata", "ingress_global_timestamp"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["tree", "delay0"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 83,
+            "column" : 16,
+            "source_fragment" : "meta.shape0 = now + (bit<64>) hdr.tree.delay0"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "tree_v1model76",
+      "id" : 1,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -213,7 +288,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 67,
+            "line" : 76,
             "column" : 12,
             "source_fragment" : "smeta.egress_spec = 1"
           }
@@ -245,7 +320,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 68,
+            "line" : 77,
             "column" : 12,
             "source_fragment" : "meta.leaf = (bit<32>) hdr.tree.leaf"
           }
@@ -277,7 +352,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 69,
+            "line" : 78,
             "column" : 12,
             "source_fragment" : "meta.rank0 = (bit<64>) hdr.tree.rank0"
           }
@@ -309,7 +384,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 70,
+            "line" : 79,
             "column" : 12,
             "source_fragment" : "meta.rank1 = (bit<64>) hdr.tree.rank1"
           }
@@ -341,7 +416,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 71,
+            "line" : 80,
             "column" : 12,
             "source_fragment" : "meta.rank2 = (bit<64>) hdr.tree.rank2"
           }
@@ -349,8 +424,146 @@
       ]
     },
     {
-      "name" : "tree_v1model73",
-      "id" : 1,
+      "name" : "tree_v1model86",
+      "id" : 2,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.shape1"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["standard_metadata", "ingress_global_timestamp"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["tree", "delay1"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 86,
+            "column" : 16,
+            "source_fragment" : "meta.shape1 = now + (bit<64>) hdr.tree.delay1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "tree_v1model89",
+      "id" : 3,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.shape2"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["standard_metadata", "ingress_global_timestamp"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["tree", "delay2"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffffffff"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffffffffffffffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 89,
+            "column" : 16,
+            "source_fragment" : "meta.shape2 = now + (bit<64>) hdr.tree.delay2"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "tree_v1model92",
+      "id" : 4,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -363,7 +576,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 73,
+            "line" : 92,
             "column" : 12,
             "source_fragment" : "mark_to_drop(smeta)"
           }
@@ -371,8 +584,8 @@
       ]
     },
     {
-      "name" : "tree_v1model81",
-      "id" : 2,
+      "name" : "tree_v1model100",
+      "id" : 5,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -412,7 +625,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 81,
+            "line" : 100,
             "column" : 8,
             "source_fragment" : "hdr.tree.rank0 = (bit<16>) meta.deq_rank0"
           }
@@ -454,7 +667,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 82,
+            "line" : 101,
             "column" : 8,
             "source_fragment" : "hdr.tree.rank1 = (bit<16>) meta.deq_rank1"
           }
@@ -496,7 +709,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 83,
+            "line" : 102,
             "column" : 8,
             "source_fragment" : "hdr.tree.rank2 = (bit<16>) meta.deq_rank2"
           }
@@ -538,7 +751,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 84,
+            "line" : 103,
             "column" : 8,
             "source_fragment" : "hdr.tree.enqDepth = (bit<16>) smeta.enq_qdepth"
           }
@@ -580,7 +793,7 @@
           ],
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 85,
+            "line" : 104,
             "column" : 8,
             "source_fragment" : "hdr.tree.deqDepth = (bit<16>) smeta.deq_qdepth"
           }
@@ -594,18 +807,18 @@
       "id" : 0,
       "source_info" : {
         "filename" : "tree_v1model.p4",
-        "line" : 63,
+        "line" : 72,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
       "init_table" : "node_2",
       "tables" : [
         {
-          "name" : "tbl_tree_v1model67",
+          "name" : "tbl_tree_v1model76",
           "id" : 0,
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 67,
+            "line" : 76,
             "column" : 30,
             "source_fragment" : "= 1; ..."
           },
@@ -616,11 +829,40 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [0],
-          "actions" : ["tree_v1model67"],
-          "base_default_next" : null,
+          "action_ids" : [1],
+          "actions" : ["tree_v1model76"],
+          "base_default_next" : "node_4",
           "next_tables" : {
-            "tree_v1model67" : null
+            "tree_v1model76" : "node_4"
+          },
+          "default_entry" : {
+            "action_id" : 1,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_tree_v1model83",
+          "id" : 1,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 83,
+            "column" : 28,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [0],
+          "actions" : ["tree_v1model83"],
+          "base_default_next" : "node_6",
+          "next_tables" : {
+            "tree_v1model83" : "node_6"
           },
           "default_entry" : {
             "action_id" : 0,
@@ -630,11 +872,69 @@
           }
         },
         {
-          "name" : "tbl_tree_v1model73",
-          "id" : 1,
+          "name" : "tbl_tree_v1model86",
+          "id" : 2,
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 73,
+            "line" : 86,
+            "column" : 28,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [2],
+          "actions" : ["tree_v1model86"],
+          "base_default_next" : "node_8",
+          "next_tables" : {
+            "tree_v1model86" : "node_8"
+          },
+          "default_entry" : {
+            "action_id" : 2,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_tree_v1model89",
+          "id" : 3,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 89,
+            "column" : 28,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [3],
+          "actions" : ["tree_v1model89"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "tree_v1model89" : null
+          },
+          "default_entry" : {
+            "action_id" : 3,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_tree_v1model92",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 92,
             "column" : 12,
             "source_fragment" : "mark_to_drop(smeta)"
           },
@@ -645,14 +945,14 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [1],
-          "actions" : ["tree_v1model73"],
+          "action_ids" : [4],
+          "actions" : ["tree_v1model92"],
           "base_default_next" : null,
           "next_tables" : {
-            "tree_v1model73" : null
+            "tree_v1model92" : null
           },
           "default_entry" : {
-            "action_id" : 1,
+            "action_id" : 4,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -666,7 +966,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 66,
+            "line" : 75,
             "column" : 12,
             "source_fragment" : "smeta.ingress_port == 0 && hdr.tree.isValid()"
           },
@@ -701,8 +1001,86 @@
               }
             }
           },
-          "true_next" : "tbl_tree_v1model67",
-          "false_next" : "tbl_tree_v1model73"
+          "true_next" : "tbl_tree_v1model76",
+          "false_next" : "tbl_tree_v1model92"
+        },
+        {
+          "name" : "node_4",
+          "id" : 1,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 82,
+            "column" : 16,
+            "source_fragment" : "hdr.tree.delay0 != 0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "!=",
+              "left" : {
+                "type" : "field",
+                "value" : ["tree", "delay0"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x00000000"
+              }
+            }
+          },
+          "true_next" : "tbl_tree_v1model83",
+          "false_next" : "node_6"
+        },
+        {
+          "name" : "node_6",
+          "id" : 2,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 85,
+            "column" : 16,
+            "source_fragment" : "hdr.tree.delay1 != 0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "!=",
+              "left" : {
+                "type" : "field",
+                "value" : ["tree", "delay1"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x00000000"
+              }
+            }
+          },
+          "true_next" : "tbl_tree_v1model86",
+          "false_next" : "node_8"
+        },
+        {
+          "name" : "node_8",
+          "id" : 3,
+          "source_info" : {
+            "filename" : "tree_v1model.p4",
+            "line" : 88,
+            "column" : 16,
+            "source_fragment" : "hdr.tree.delay2 != 0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "!=",
+              "left" : {
+                "type" : "field",
+                "value" : ["tree", "delay2"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x00000000"
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_tree_v1model89"
         }
       ]
     },
@@ -711,18 +1089,18 @@
       "id" : 1,
       "source_info" : {
         "filename" : "tree_v1model.p4",
-        "line" : 78,
+        "line" : 97,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "tbl_tree_v1model81",
+      "init_table" : "tbl_tree_v1model100",
       "tables" : [
         {
-          "name" : "tbl_tree_v1model81",
-          "id" : 2,
+          "name" : "tbl_tree_v1model100",
+          "id" : 5,
           "source_info" : {
             "filename" : "tree_v1model.p4",
-            "line" : 81,
+            "line" : 100,
             "column" : 23,
             "source_fragment" : "= (bit<16>) meta.deq_rank0; ..."
           },
@@ -733,14 +1111,14 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [2],
-          "actions" : ["tree_v1model81"],
+          "action_ids" : [5],
+          "actions" : ["tree_v1model100"],
           "base_default_next" : null,
           "next_tables" : {
-            "tree_v1model81" : null
+            "tree_v1model100" : null
           },
           "default_entry" : {
-            "action_id" : 2,
+            "action_id" : 5,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
