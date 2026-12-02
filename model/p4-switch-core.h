@@ -13,6 +13,7 @@
 #include "ns3/nstime.h"
 #include "ns3/p4-latency-features.h"
 #include "ns3/p4-learning-table.h"
+#include "ns3/p4-queue-scheduler.h"
 #include "ns3/p4-switch-net-device.h"
 #include "ns3/target-profile.h"
 
@@ -553,6 +554,50 @@ class P4SwitchCore : public bm::Switch
      */
     bool GetMirroringSession(int mirrorId, MirroringSessionConfig* config) const;
 
+    /// \name The output queues of v1model and PSA switches
+    /// \{
+    /**
+     * @brief Replace the output queues by those of \p scheduler (the QueueScheduler
+     * attribute of P4SwitchNetDevice), which this function configures with
+     * QueueBufferSize and the number of priorities. Call it before the flow table
+     * sets queue depths or rates, and before the switch starts. The default is a
+     * P4StrictPriorityScheduler. The switch looks up the scheduler's input and
+     * output fields (P4QueueScheduler::GetInputFields(), GetOutputFields()) when
+     * it starts and after a program swap; it reads the input fields into each
+     * packet's P4QueueMetadata, and writes the output fields before the egress.
+     * @param scheduler the scheduler
+     */
+    void SetQueueScheduler(Ptr<P4QueueScheduler> scheduler);
+
+    /// @brief The scheduler of the output queues; none for the PNA NIC and the
+    ///        pipeline core, which have queues of their own
+    Ptr<P4QueueScheduler> GetQueueScheduler() const;
+
+    /// @brief The names in the PHV ("scalars.<struct type>.<field>") of the
+    ///        scheduler's input fields, in its order, once the switch has started;
+    ///        empty for a field without a name
+    const std::vector<std::string>& GetSchedulerInputFields() const;
+
+    /// @brief The names in the PHV of the scheduler's output fields, as
+    ///        GetSchedulerInputFields()
+    const std::vector<std::string>& GetSchedulerOutputFields() const;
+
+    /**
+     * @brief Find a field of the user metadata in a P4 program
+     * @param config the BMv2 JSON of the program
+     * @param name the name: "rank" finds "<struct type>.rank" of the user
+     *        metadata, the full name "<struct type>.rank" that field alone
+     * @param attribute the attribute that gave the name ("RankField"), for the message
+     * @param field gets its name in the PHV, "scalars.<struct type>.rank"
+     * @return an error message (no such field, several, more than 64 bits);
+     *         empty if \p field is set
+     */
+    static std::string FindMetadataField(const std::string& config,
+                                         const std::string& name,
+                                         const std::string& attribute,
+                                         std::string* field);
+    /// \}
+
     // Disabling copy and move operations
     P4SwitchCore(const P4SwitchCore&) = delete;
     P4SwitchCore& operator=(const P4SwitchCore&) = delete;
@@ -564,6 +609,27 @@ class P4SwitchCore : public bm::Switch
      * @brief Check the queueing metadata
      */
     void CheckQueueingMetadata();
+
+    /**
+     * @brief Give the switch output queues: a core with them (v1model, PSA)
+     * calls this in its constructor; it sets the default scheduler, a
+     * P4StrictPriorityScheduler (see SetQueueScheduler())
+     * @param capacity QueueBufferSize: the packets of each queue
+     * @param nbQueuesPerPort the priorities of each port
+     */
+    void InitQueueScheduler(size_t capacity, size_t nbQueuesPerPort);
+
+    /**
+     * @brief Look up the scheduler's input and output fields in the loaded
+     * program and fix the scheduler; a core with output queues calls it when it
+     * starts (TrySwap() again after a swap). Ends the simulation if a field is
+     * missing.
+     */
+    void StartQueueScheduler();
+
+    Ptr<P4QueueScheduler> m_queueScheduler;  ///< the output queues and their scheduler
+    std::vector<std::string> m_inputFields;  ///< the scheduler's input fields in the PHV
+    std::vector<std::string> m_outputFields; ///< the scheduler's output fields in the PHV
 
     /**
      * @brief Called after a program swap, before the frames held during the swap
@@ -772,6 +838,10 @@ class P4SwitchCore : public bm::Switch
     std::vector<Address> m_destinationList; //!< List of addresses (O(log n) search)
     std::map<Address, int> m_addressMap;    //!< Map for fast lookup
   private:
+    /// Look up the scheduler's input and output fields in the loaded program;
+    /// end the simulation if one is missing
+    void ResolveSchedulerFields();
+
     /**
      * @brief Print the commands that the runtime CLI reported as errors, with
      * the file and the line, and the command at which it stopped
@@ -811,7 +881,9 @@ class P4SwitchCore : public bm::Switch
     bool m_thriftServerStarted{false};  //!< StartThriftServer() started the Thrift server
     uint16_t m_requestedThriftPort{0};  //!< Requested Thrift port, 0 = automatic
     std::string m_bmLogLevel{"off"};    //!< BMv2 log level
-    size_t m_nbQueuesPerPort;           //!< Number of queues per port (default 8)
+    size_t m_nbQueuesPerPort{0};        //!< Priorities per port (InitQueueScheduler())
+    size_t m_queueBufferSize{0};        //!< QueueBufferSize: capacity of an output queue
+    bool m_queuesStarted{false};        //!< StartQueueScheduler() has run
     uint64_t m_packetId{0};             //!< Packet ID
     uint64_t m_startTimestamp;          //!< Start time of the switch
     bm::TargetParserBasic* m_argParser; //!< Structure of parsers

@@ -7,10 +7,12 @@
  */
 
 /*
- * The queue schedulers of v1model switches (P4QueueScheduler, the attribute
- * QueueScheduler). Host 0 sends into port 0 at 10 Gbps; port 1 links to the
- * receiver at 100 Mbps, so the frames queue up.
+ * The queue schedulers of v1model and PSA switches (P4QueueScheduler, the
+ * attribute QueueScheduler). Host 0 sends into port 0 at 10 Gbps; port 1 links
+ * to the receiver at 100 Mbps, so the frames queue up.
  * - Strict priority is the default, also by its name, and counts its drops.
+ * - PSA: as in psa_switch with priority queues, a packet of priority 0 goes to
+ *   the last queue, which set_queue_depth names.
  * - PifoQueues alone: order by rank, of equal ranks by arrival, drop policies.
  * - P4PifoScheduler (program p4src/pifo, which takes the rank from the
  *   EtherType, or gives every frame the same rank, or 7 - priority): the frames
@@ -24,7 +26,7 @@
  * - The rank field by its name (RankField), the commands that do not apply to
  *   PIFOs, and a program swap to a program with another rank field.
  * - A scheduler's input fields reach it, and its output fields reach the egress
- *   (program p4src/pifo/fields).
+ *   (program p4src/pifo/fields), in v1model and PSA.
  * - PifoTreeShape and PifoTree alone: the text of a tree, the order of a tree,
  *   the ranks that the levels give out, drops; random operations against a
  *   plain reference; a tree of one node is a PIFO with tail drop.
@@ -43,11 +45,14 @@
  *   against a plain reference with buckets and limits; in the switch, frames
  *   leave at the rate of their bytes, a burst at once, limits drop and count,
  *   and the root's rate shapes the port.
+ * - PSA (program p4src/pifo/fields_psa): P4PifoScheduler and a PIFO tree whose
+ *   root has a rate send by rank, the tree at the rate of the frames' bytes.
  */
 
 #include "ns3/core-module.h"
 #include "ns3/eth-net-device.h"
 #include "ns3/network-module.h"
+#include "ns3/p4-core-psa.h"
 #include "ns3/p4-core-v1model.h"
 #include "ns3/p4-pifo-queue.h"
 #include "ns3/p4-pifo-scheduler.h"
@@ -130,6 +135,7 @@ struct Options
 {
     std::string scheduler;                         ///< QueueScheduler; empty: the default
     std::string program{"pifo/pifo_v1model.json"}; ///< the BMv2 JSON, in test/p4src
+    uint32_t arch{P4SWITCH_ARCH_V1MODEL};          ///< P4SwitchArch
     uint32_t queueSize{128};                       ///< QueueBufferSize
     uint32_t transferBuffer{0};                    ///< TransferBufferSize
     bool enableSwap{false};                        ///< EnableSwap
@@ -150,7 +156,7 @@ BuildNetwork(const Options& o, std::vector<Arrival>* arrivals)
     Network net;
     Ptr<Node> switchNode = CreateObject<Node>();
     net.sw = CreateObject<P4SwitchNetDevice>();
-    net.sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+    net.sw->SetAttribute("P4SwitchArch", UintegerValue(o.arch));
     net.sw->SetAttribute("JsonPath",
                          StringValue(std::string(NS_TEST_SOURCEDIR) + "/p4src/" + o.program));
     net.sw->SetAttribute("FlowTablePath", StringValue(""));
@@ -288,9 +294,9 @@ class Lcg
 /**
  * A PIFO scheduler with more fields, for program fields: input fields a (its
  * rank), one without a name, and wide by its full name; output fields out0,
- * one without a name, and out1. It records the input fields of each packet; the
- * n-th packet that it dequeues gets out0 = 0x10000 + n (cut to 16 bits: n) and
- * out1 = 0xABCD0000 + deq_qdepth.
+ * one without a name, and out1. It records the input fields, the clock and the
+ * length of each packet; the n-th packet that it dequeues gets
+ * out0 = 0x10000 + n (cut to 16 bits: n) and out1 = 0xABCD0000 + deq_qdepth.
  */
 class FieldsTestScheduler : public P4PifoScheduler
 {
@@ -324,6 +330,9 @@ class FieldsTestScheduler : public P4PifoScheduler
                  PacketPtr* pushedOut) override
     {
         m_inputs.push_back(meta.fields);
+        m_timestamps.push_back(meta.timestamp);
+        m_enqueueTimes.push_back(Simulator::Now());
+        m_bytes.push_back(meta.bytes);
         return P4PifoScheduler::Enqueue(port, meta, packet, pushedOut);
     }
 
@@ -346,8 +355,11 @@ class FieldsTestScheduler : public P4PifoScheduler
 
     /// The input fields of each packet, in their order of arrival
     std::vector<std::array<uint64_t, P4QueueMetadata::MAX_FIELDS>> m_inputs;
-    uint64_t m_dequeued{0};  ///< the packets dequeued
-    bool m_dirtyInfo{false}; ///< Dequeue() got an info with a value that was not 0
+    std::vector<uint64_t> m_timestamps; ///< P4QueueMetadata::timestamp of each packet
+    std::vector<Time> m_enqueueTimes;   ///< when each packet entered the queues
+    std::vector<uint32_t> m_bytes;      ///< P4QueueMetadata::bytes of each packet
+    uint64_t m_dequeued{0};             ///< the packets dequeued
+    bool m_dirtyInfo{false};            ///< Dequeue() got an info with a value that was not 0
 };
 
 NS_OBJECT_ENSURE_REGISTERED(FieldsTestScheduler);
@@ -908,6 +920,50 @@ class StrictPrioritySchedulerTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * The queues of a PSA switch (the default scheduler, program fields_psa): as in
+ * psa_switch with priority queues, a packet of priority 0 (a PSA program has no
+ * priority field) goes to queue 7, the one served first, and set_queue_depth
+ * (with a priority, as in the flow table file) names the queue. With
+ * queue 7 of port 1 at 2 packets and the others at 8, a burst of 10 frames
+ * leaves 3 (one at once, two waiting) and drops 7.
+ */
+class PsaQueuesTestCase : public TestCase
+{
+  public:
+    PsaQueuesTestCase()
+        : TestCase("PSA: priority 0 goes to queue 7, as in psa_switch with priority queues")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.arch = P4SWITCH_ARCH_PSA;
+        o.program = "pifo/fields_psa.json";
+        o.queueSize = 8;
+        Network net = BuildNetwork(o, &arrivals);
+        auto psa = dynamic_cast<P4CorePsa*>(net.sw->GetCore());
+        NS_TEST_ASSERT_MSG_NE(psa, nullptr, "Not a PSA switch");
+        Ptr<P4QueueScheduler> scheduler = psa->GetQueueScheduler();
+        NS_TEST_ASSERT_MSG_EQ(scheduler->GetInstanceTypeId().GetName(),
+                              "ns3::P4StrictPriorityScheduler",
+                              "Not the default scheduler");
+        NS_TEST_EXPECT_MSG_EQ(psa->SetEgressPriorityQueueDepth(1, 7, 2), 0, "set_queue_depth");
+        NS_TEST_EXPECT_MSG_EQ(psa->GetEgressPriorityQueueDepth(1, 7), 2, "Queue 7");
+        NS_TEST_EXPECT_MSG_EQ(psa->GetEgressPriorityQueueDepth(1, 0), 8, "Queue 0");
+        SendBurst(net, std::vector<uint32_t>(10, 0));
+        Simulator::Stop(MilliSeconds(5));
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(arrivals)), "0 1 2 ", "Not frames 0 to 2");
+        NS_TEST_EXPECT_MSG_EQ(scheduler->GetDrops(), 7, "The drops");
+        Simulator::Destroy();
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * PifoQueues alone, with numbers as items: the smallest rank first, of equal
  * ranks the first to come; a full PIFO drops the largest rank, of equal ranks
  * the last to come (LARGEST_RANK), or the arriving item (ARRIVING); capacity 0
@@ -1225,7 +1281,8 @@ class PifoEquivalenceTestCase : public TestCase
  * The rank field by its name: "rank" and the full name find metadata_t.rank,
  * and the program that the swap case loads has other_meta_t.rank; a missing
  * name lists the metadata fields, several matches and more than 64 bits are
- * errors.
+ * errors. In a PSA program (fields_psa) the copies of the standard metadata
+ * that p4c puts next to the user metadata are no metadata fields.
  */
 class PifoRankFieldTestCase : public TestCase
 {
@@ -1291,6 +1348,31 @@ class PifoRankFieldTestCase : public TestCase
         NS_TEST_EXPECT_MSG_NE(error.find("no metadata field"),
                               std::string::npos,
                               "A temporary is no metadata field: " << error);
+
+        // PSA: p4c also puts copies of the standard metadata into scalars, which
+        // nothing reads or writes; the user metadata is found, the copies are not
+        std::string psa = Read(dir + "fields_psa.json");
+        NS_TEST_ASSERT_MSG_EQ(psa.empty(), false, "Cannot read program fields_psa");
+        const bool hasCopy =
+            psa.find("psa_ingress_output_metadata_t.class_of_service") != std::string::npos;
+        NS_TEST_EXPECT_MSG_EQ(hasCopy, true, "fields_psa has no copy of the standard metadata");
+        NS_TEST_EXPECT_MSG_EQ(find(psa, "wide", &field), "", "PSA: wide");
+        NS_TEST_EXPECT_MSG_EQ(field, "scalars.metadata_t.wide", "PSA: wide");
+        for (const char* name :
+             {"class_of_service", "psa_ingress_output_metadata_t.class_of_service"})
+        {
+            error = find(psa, name, &field);
+            NS_TEST_EXPECT_MSG_NE(error.find("no metadata field"),
+                                  std::string::npos,
+                                  "PSA: a copy of the standard metadata, " << name << ": "
+                                                                           << error);
+            const size_t list = error.find("; its metadata fields: ");
+            NS_TEST_ASSERT_MSG_NE(list, std::string::npos, "PSA: no list: " << error);
+            NS_TEST_EXPECT_MSG_EQ(error.substr(list),
+                                  "; its metadata fields: metadata_t.a, metadata_t.wide, "
+                                  "metadata_t.out0, metadata_t.out1",
+                                  "PSA: the message lists the user metadata only");
+        }
     }
 };
 
@@ -1389,17 +1471,23 @@ class PifoSwapTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
- * A scheduler's fields (FieldsTestScheduler, program fields): the switch finds
- * them by name and by full name, skips those without a name, gives the
- * scheduler the values that the ingress wrote, 64 bits too, and writes the
- * values that Dequeue() gives into the output fields before the egress, cut to
- * their width. The burst leaves by rank (input field a).
+ * A scheduler's fields (FieldsTestScheduler, program fields of v1model or PSA):
+ * the switch finds them by name and by full name, skips those without a name,
+ * gives the scheduler the values that the ingress wrote, 64 bits too, with the
+ * switch's clock and the frame's length (P4QueueMetadata::timestamp, bytes), and
+ * writes the values that Dequeue() gives into the output fields before the
+ * egress control (in PSA after the egress parser, which writes out0 too), cut
+ * to their width. The burst leaves by rank (input field a).
  */
 class SchedulerFieldsTestCase : public TestCase
 {
   public:
-    SchedulerFieldsTestCase()
-        : TestCase("a scheduler's input fields reach it, its output fields reach the egress")
+    /// \param psa a PSA switch with program fields_psa, else v1model
+    explicit SchedulerFieldsTestCase(bool psa)
+        : TestCase(std::string("a scheduler's input fields reach it, its output fields reach "
+                               "the egress (") +
+                   (psa ? "PSA" : "v1model") + ")"),
+          m_psa(psa)
     {
     }
 
@@ -1409,9 +1497,10 @@ class SchedulerFieldsTestCase : public TestCase
         std::vector<Arrival> arrivals;
         Options o;
         o.scheduler = "ns3::P4FieldsTestScheduler";
-        o.program = "pifo/fields_v1model.json";
+        o.program = m_psa ? "pifo/fields_psa.json" : "pifo/fields_v1model.json";
+        o.arch = m_psa ? P4SWITCH_ARCH_PSA : P4SWITCH_ARCH_V1MODEL;
         Network net = BuildNetwork(o, &arrivals);
-        P4CoreV1model* core = net.sw->GetV1ModelCore();
+        P4SwitchCore* core = net.sw->GetCore();
         NS_TEST_ASSERT_MSG_EQ(Join(core->GetSchedulerInputFields()),
                               "scalars.metadata_t.a||scalars.metadata_t.wide",
                               "The input fields");
@@ -1434,6 +1523,10 @@ class SchedulerFieldsTestCase : public TestCase
             NS_TEST_EXPECT_MSG_EQ(in[0], a, "Field a of frame " << k);
             NS_TEST_EXPECT_MSG_EQ(in[1], 0, "The field without a name, frame " << k);
             NS_TEST_EXPECT_MSG_EQ(in[2], 0xFEDCBA9876543210ULL + a, "Field wide of frame " << k);
+            // The switch started at 0: its clock is the simulation's, in ns
+            uint64_t ns = scheduler->m_enqueueTimes[k].GetNanoSeconds();
+            NS_TEST_EXPECT_MSG_EQ(scheduler->m_timestamps[k], ns, "The clock of frame " << k);
+            NS_TEST_EXPECT_MSG_EQ(scheduler->m_bytes[k], 214 + k, "The length of frame " << k);
             for (size_t i = 3; i < P4QueueMetadata::MAX_FIELDS; i++)
             {
                 NS_TEST_EXPECT_MSG_EQ(in[i], 0, "Field " << i << " of frame " << k);
@@ -1465,6 +1558,8 @@ class SchedulerFieldsTestCase : public TestCase
         }
         Simulator::Destroy();
     }
+
+    bool m_psa; ///< a PSA switch
 };
 
 /**
@@ -2793,7 +2888,79 @@ class PifoTreeRateSchedulerTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
- * The queue schedulers of v1model switches
+ * PIFOs in a PSA switch (program fields_psa, whose ingress writes the rank
+ * into meta.a: etherType[7:0] = rank << 4). After frame 0, which leaves at
+ * once, P4PifoScheduler sends the burst by rank, back to back: L(k) x 0.08 us
+ * apart at the receiver, with L(k) = 214 + k bytes. A PIFO tree whose root has
+ * a rate of 10 Mbps sends it by rank too, each frame L(previous) x 0.8 us
+ * after the one before left: the PSA switch gives the scheduler the frame's
+ * length.
+ */
+class PsaPifoTestCase : public TestCase
+{
+  public:
+    PsaPifoTestCase()
+        : TestCase("PSA: a PIFO and a PIFO tree with a token bucket send by rank, the tree at "
+                   "its rate")
+    {
+    }
+
+  private:
+    /// \param scheduler QueueScheduler
+    /// \return the frames that arrived
+    std::vector<Arrival> Run(const std::string& scheduler)
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = scheduler;
+        o.arch = P4SWITCH_ARCH_PSA;
+        o.program = "pifo/fields_psa.json";
+        Network net = BuildNetwork(o, &arrivals);
+        SendBurst(net);
+        Simulator::Stop(MilliSeconds(10));
+        Simulator::Run();
+        Simulator::Destroy();
+        return arrivals;
+    }
+
+    void DoRun() override
+    {
+        auto bytes = [](uint32_t k) { return 214.0 + k; };
+        std::vector<uint32_t> rest;
+        for (uint32_t k = 1; k < BURST_RANKS.size(); k++)
+        {
+            rest.push_back(k);
+        }
+        std::vector<uint32_t> expected = {0};
+        for (uint32_t k : ByRank(rest, BURST_RANKS))
+        {
+            expected.push_back(k);
+        }
+        for (bool tree : {false, true})
+        {
+            const std::string name = tree ? "PIFO tree" : "PIFO";
+            std::vector<Arrival> a =
+                Run(tree ? "ns3::P4PifoTreeScheduler[Tree=root|RankFields=a|NodeRates=root:10Mbps]"
+                         : "ns3::P4PifoScheduler[RankField=a]");
+            std::vector<uint32_t> ks = FrameNumbers(a);
+            NS_TEST_ASSERT_MSG_EQ(Str(ks), Str(expected), name << ": not by rank");
+            for (size_t j = 1; j < a.size(); j++)
+            {
+                double gap = (a[j].time - a[j - 1].time).GetSeconds() * 1e6;
+                // Back to back: the time frame j takes at 100 Mbps. At 10 Mbps:
+                // it leaves when the bucket holds the bytes of the one before
+                double want =
+                    tree ? bytes(ks[j - 1]) * 0.8 + (bytes(ks[j]) - bytes(ks[j - 1])) * 0.08
+                         : bytes(ks[j]) * 0.08;
+                NS_TEST_EXPECT_MSG_EQ_TOL(gap, want, 0.01, name << ": frame " << ks[j]);
+            }
+        }
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * The queue schedulers of v1model and PSA switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
 {
@@ -2803,6 +2970,7 @@ static class P4QueueSchedulerTestSuite : public TestSuite
     {
         AddTestCase(new StrictPrioritySchedulerTestCase(false), P4SIM_TEST_QUICK);
         AddTestCase(new StrictPrioritySchedulerTestCase(true), P4SIM_TEST_QUICK);
+        AddTestCase(new PsaQueuesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoQueuesTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoOrderTestCase(0), P4SIM_TEST_QUICK);
         AddTestCase(new PifoOrderTestCase(1), P4SIM_TEST_QUICK);
@@ -2814,7 +2982,8 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoRankFieldTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoQueueCommandsTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoSwapTestCase(), P4SIM_TEST_QUICK);
-        AddTestCase(new SchedulerFieldsTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new SchedulerFieldsTestCase(false), P4SIM_TEST_QUICK);
+        AddTestCase(new SchedulerFieldsTestCase(true), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeShapeTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeRandomTestCase(false), P4SIM_TEST_QUICK);
@@ -2828,5 +2997,6 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoTreeRateTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeRateRandomTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeRateSchedulerTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PsaPifoTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;

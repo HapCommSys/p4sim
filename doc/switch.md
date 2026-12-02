@@ -103,7 +103,7 @@ bind it and the simulation ends. `StartThriftServer` closes that gap.
 
 ## Queue schedulers
 
-The output queues of a v1model switch are a module of their own, a
+The output queues of a v1model or PSA switch are a module of their own, a
 `P4QueueScheduler` (`utils/p4-queue-scheduler.h`): it holds the packets that
 have passed the ingress, picks the next packet of a port when the port can take
 one, and drops packets when it is full. The attribute `QueueScheduler` chooses
@@ -120,8 +120,15 @@ each port has one FIFO per priority (`standard_metadata.priority`, 0 to 7) of
 allowed to leave; a full queue drops the arriving packet. `set_queue_depth` and
 `set_queue_rate` set the capacity and a packet rate of a queue; `enq_qdepth`,
 `deq_qdepth` and `qid` describe the packet's queue. `GetDrops()` counts the
-packets that the queues dropped
-(`P4CoreV1model::GetQueueScheduler()->GetDrops()`).
+packets that the queues dropped (`GetCore()->GetQueueScheduler()->GetDrops()`).
+A PSA switch works as BMv2's psa_switch built with priority queues
+(`SSWITCH_PRIORITY_QUEUEING_ON`, which the stock psa_switch leaves off): priority
+0 is served first, so the switch puts a packet of priority p
+(`intrinsic_metadata.priority`) into queue 7 − p. PSA programs have no such
+field, so every packet goes to queue 7, which makes one FIFO per port, as in the
+stock psa_switch. `set_queue_depth` and `set_queue_rate` with a priority (in the
+flow table file; psa_switch_CLI has only the forms for a port and for all ports)
+name the queue. PSA has no queueing metadata.
 
 A new scheduler derives from `P4QueueScheduler`. The switch gives it every
 packet that leaves the ingress, with the metadata it needs (`Enqueue()`), and
@@ -131,11 +138,17 @@ A scheduler may name up to sixteen fields of the P4 program's user metadata that
 the switch reads for it when a packet enters the queues (`GetInputFields()`, in
 `P4QueueMetadata::fields`, with the switch's clock in
 `P4QueueMetadata::timestamp`), and up to sixteen that the switch writes before
-the egress with the values that `Dequeue()` returns (`GetOutputFields()`,
-`P4DequeueInfo::fields`); the switch looks them up as `RankField` below.
+the egress control with the values that `Dequeue()` returns (`GetOutputFields()`,
+`P4DequeueInfo::fields`; in PSA after the egress parser); the switch looks them
+up as `RankField` below. In a PSA program the ingress and the egress share the
+fields of a user metadata type: a rank that the ingress writes into `meta.rank`
+is the field `metadata_t.rank` of both. The PSA standard metadata
+(`psa_ingress_output_metadata` and the like) is no user metadata: a scheduler
+cannot read or write it.
 The scheduler's own settings are attributes of its `TypeId`. A scheduler other
-than the default works with v1model only, not with `EnableVoqFabric` or a target
-profile without queues; the switch stops with a message otherwise.
+than the default works with v1model and PSA switches, not with the PNA NIC,
+`EnableVoqFabric` or a target profile without queues; the switch stops with a
+message otherwise.
 
 ### PIFOs: programmable scheduling
 
@@ -253,8 +266,8 @@ p4.SetDeviceAttribute("QueueScheduler",
   the node has priority over its siblings (as class A in `p4-pifo-shaping`),
   or with the root's rate. The root's rate shapes the port: it sends a packet
   once the root's bucket holds the packet's bytes. The buckets count the frame as it
-  entered the switch (`packet_length`, without preamble and FCS) and compute in
-  integers, without drift (the shaper form of GCRA).
+  entered the switch (`packet_length` in v1model, without preamble and FCS) and
+  compute in integers, without drift (the shaper form of GCRA).
 - `NodeLimits` caps the packets in a node's subtree, the waiting ones too: a
   packet beyond the limit is dropped when it arrives, and counted in
   `GetDrops()` and `GetNodeDrops("a")`. A shaped class holds its packets until
@@ -283,8 +296,9 @@ p4.SetDeviceAttribute("QueueScheduler",
   to the packet's class, so a time there shapes the class; at the leaf's level
   it holds the packet itself. An element waits at least as long as the one
   below it. The times are in the switch's clock, nanoseconds as
-  `ingress_global_timestamp`; a time not after the packet's arrival in the
-  queues (0 too) holds nothing. An empty name skips its level. Every packet of a
+  `ingress_global_timestamp` (PSA: `ingress_timestamp`); a time not after the
+  packet's arrival in the queues (0 too) holds nothing. An empty name skips its
+  level. Every packet of a
   class shaped this way needs its time: a reference names a node, so one
   without lets one of the class's waiting packets out at once. Times suit
   pacing, the earliest-departure-time model of Carousel [7]: the program gives

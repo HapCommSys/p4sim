@@ -117,11 +117,10 @@ P4CoreV1model::P4CoreV1model(P4SwitchNetDevice* net_device,
       m_nbQueuesPerPort(nb_queues_per_port),
       // InputBuffer takes the capacity of the resubmit/recirculate queue first,
       // then that of the queue for normal packets
-      input_buffer(std::make_unique<InputBuffer>(input_buffer_size_high, input_buffer_size_low)),
-      m_queueBufferSize(queue_buffer_size)
+      input_buffer(std::make_unique<InputBuffer>(input_buffer_size_high, input_buffer_size_low))
 {
     // The output queues of simple_switch until SetQueueScheduler() replaces them
-    SetQueueScheduler(CreateObject<P4StrictPriorityScheduler>());
+    InitQueueScheduler(queue_buffer_size, nb_queues_per_port);
 
     // configure for the switch v1model
     m_thriftCommand = "simple_switch_CLI"; // default thrift command for v1model
@@ -186,8 +185,7 @@ P4CoreV1model::start_and_return_()
 {
     NS_LOG_FUNCTION("Switch ID: " << m_p4SwitchId << " start");
     CheckQueueingMetadata();
-    ResolveSchedulerFields();
-    m_started = true;
+    StartQueueScheduler();
 
     // Event-driven scheduler: no periodic polling timer is started here.
     // Dequeue events will be scheduled on-demand by ScheduleEgressIfNeeded()
@@ -240,8 +238,7 @@ P4CoreV1model::swap_notify_()
 void
 P4CoreV1model::ProgramSwapped()
 {
-    ResolveSchedulerFields(); // the new program may name them differently
-    m_program.found = false;  // and has other objects and another PHV
+    m_program.found = false; // the new program has other objects and another PHV
 }
 
 void
@@ -1040,146 +1037,6 @@ uint64_t
 P4CoreV1model::GetEgressPriorityQueueRate(size_t port, size_t priority) const
 {
     return m_queueScheduler->GetRate(port, priority);
-}
-
-void
-P4CoreV1model::SetQueueScheduler(Ptr<P4QueueScheduler> scheduler)
-{
-    NS_LOG_FUNCTION(this << scheduler);
-    NS_ABORT_MSG_IF(!scheduler, "Switch ID " << m_p4SwitchId << ": no queue scheduler");
-    NS_ABORT_MSG_IF(m_started,
-                    "Switch ID " << m_p4SwitchId
-                                 << ": SetQueueScheduler() after the switch has started");
-    scheduler->Configure(m_p4SwitchId, m_queueBufferSize, m_nbQueuesPerPort);
-    m_queueScheduler = scheduler;
-}
-
-Ptr<P4QueueScheduler>
-P4CoreV1model::GetQueueScheduler() const
-{
-    return m_queueScheduler;
-}
-
-const std::vector<std::string>&
-P4CoreV1model::GetSchedulerInputFields() const
-{
-    return m_inputFields;
-}
-
-const std::vector<std::string>&
-P4CoreV1model::GetSchedulerOutputFields() const
-{
-    return m_outputFields;
-}
-
-void
-P4CoreV1model::ResolveSchedulerFields()
-{
-    const std::string scheduler = m_queueScheduler->GetInstanceTypeId().GetName();
-    std::string config; // the program's JSON, read once a field needs it
-    auto resolve = [&](const std::vector<P4SchedulerField>& fields,
-                       const std::string& kind,
-                       std::vector<std::string>* resolved) {
-        NS_ABORT_MSG_IF(fields.size() > P4QueueMetadata::MAX_FIELDS,
-                        "Switch ID " << m_p4SwitchId << ": " << scheduler << " names "
-                                     << fields.size() << " " << kind << " fields, at most "
-                                     << P4QueueMetadata::MAX_FIELDS);
-        resolved->assign(fields.size(), "");
-        for (size_t i = 0; i < fields.size(); i++)
-        {
-            if (fields[i].name.empty())
-            {
-                continue;
-            }
-            if (config.empty())
-            {
-                config = get_config();
-            }
-            std::string error =
-                FindMetadataField(config, fields[i].name, fields[i].attribute, &(*resolved)[i]);
-            NS_ABORT_MSG_IF(!error.empty(),
-                            "Switch ID " << m_p4SwitchId << ": " << scheduler << ": " << error);
-            NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": " << kind << " field "
-                                     << fields[i].attribute << " is " << (*resolved)[i]);
-        }
-    };
-    resolve(m_queueScheduler->GetInputFields(), "input", &m_inputFields);
-    resolve(m_queueScheduler->GetOutputFields(), "output", &m_outputFields);
-}
-
-std::string
-P4CoreV1model::FindMetadataField(const std::string& config,
-                                 const std::string& name,
-                                 const std::string& attribute,
-                                 std::string* field)
-{
-    // P4c puts the fields of the user metadata into the header "scalars", named
-    // "<struct type>.<field>" (meta.rank of a struct metadata_t: metadata_t.rank),
-    // next to its temporaries (tmp_0, ...), which have no dot
-    Json::Value root;
-    Json::CharReaderBuilder reader;
-    std::string errors;
-    std::istringstream stream(config);
-    if (!Json::parseFromStream(reader, stream, &root, &errors))
-    {
-        return "cannot read the P4 program: " + errors;
-    }
-    std::string scalarsType;
-    for (const Json::Value& header : root["headers"])
-    {
-        if (header["name"].asString() == "scalars")
-        {
-            scalarsType = header["header_type"].asString();
-        }
-    }
-    std::vector<std::pair<std::string, int>> matches; // name, bits
-    std::string fields;                               // the metadata fields, for the message
-    const std::string suffix = "." + name;
-    for (const Json::Value& type : root["header_types"])
-    {
-        if (type["name"].asString() != scalarsType)
-        {
-            continue;
-        }
-        for (const Json::Value& f : type["fields"])
-        {
-            std::string candidate = f[0].asString();
-            if (candidate.find('.') == std::string::npos)
-            {
-                continue; // a temporary or padding
-            }
-            fields += (fields.empty() ? "" : ", ") + candidate;
-            bool endsWith =
-                candidate.size() > suffix.size() &&
-                candidate.compare(candidate.size() - suffix.size(), suffix.size(), suffix) == 0;
-            if (candidate == name || endsWith)
-            {
-                matches.emplace_back(candidate, f[1].asInt());
-            }
-        }
-    }
-    if (matches.empty())
-    {
-        return "the P4 program has no metadata field \"" + name + "\" for " + attribute +
-               "; its metadata fields: " + (fields.empty() ? std::string("none") : fields);
-    }
-    if (matches.size() > 1)
-    {
-        std::string names;
-        for (const auto& m : matches)
-        {
-            names += (names.empty() ? "" : ", ") + m.first;
-        }
-        return "several metadata fields match " + attribute + " \"" + name + "\": " + names +
-               "; give the full name";
-    }
-    if (matches[0].second > 64)
-    {
-        return "the field " + matches[0].first + " (" + attribute + ") has " +
-               std::to_string(matches[0].second) + " bits, at most 64";
-    }
-    *field = "scalars." + matches[0].first;
-    return "";
 }
 
 const P4CoreV1model::ProgramObjects&

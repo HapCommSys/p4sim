@@ -46,12 +46,16 @@ struct P4QueueMetadata
     /// The most fields a scheduler may name for input, and for output
     static constexpr size_t MAX_FIELDS = 16;
 
-    uint32_t priority{0}; ///< standard_metadata.priority
+    /// v1model: standard_metadata.priority. PSA: nbPriorities - 1 - the priority
+    /// (intrinsic_metadata.priority, 0 without that field), the queue of a
+    /// psa_switch with priority queues, which serves priority 0 first
+    uint32_t priority{0};
     /// The switch's clock when the packet enters the queues: nanoseconds since
-    /// the switch started, the clock of ingress_global_timestamp
+    /// the switch started, the clock of ingress_global_timestamp (v1model) and
+    /// ingress_timestamp (PSA)
     uint64_t timestamp{0};
     /// The packet's length in bytes when it enters the queues: the frame as it
-    /// entered the switch, standard_metadata.packet_length
+    /// entered the switch (v1model: standard_metadata.packet_length)
     uint32_t bytes{0};
     /// The values of the input fields (P4QueueScheduler::GetInputFields()), in
     /// their order; the rest are 0
@@ -82,8 +86,9 @@ struct P4DequeueInfo
  * next one (Dequeue()), which then passes the egress pipeline. The queues hold
  * the packets until then and decide which one goes next and which one is
  * dropped when they are full. P4SwitchNetDevice's attribute "QueueScheduler"
- * chooses the scheduler by its type (default: P4StrictPriorityScheduler, the
- * queues of BMv2's simple_switch).
+ * chooses the scheduler of a v1model or PSA switch by its type (default:
+ * P4StrictPriorityScheduler, the queues of BMv2's simple_switch, and of
+ * psa_switch with priority queues).
  *
  * A new scheduler derives from this class and implements its functions; the
  * switch calls them from the simulation only, one port at a time. Its own
@@ -106,7 +111,7 @@ class P4QueueScheduler : public Object
      * \brief Set up the queues; the switch calls it once, before any other function
      * \param switchId the switch, for messages
      * \param capacity QueueBufferSize: the packets of each queue
-     * \param nbPriorities the values of standard_metadata.priority (8 for v1model)
+     * \param nbPriorities the values of P4QueueMetadata::priority (8)
      */
     virtual void Configure(uint32_t switchId, size_t capacity, size_t nbPriorities) = 0;
 
@@ -121,8 +126,9 @@ class P4QueueScheduler : public Object
 
     /**
      * \brief The fields of the P4 program's user metadata that the switch writes
-     * before the egress, with the values of P4DequeueInfo::fields that Dequeue()
-     * gives (cut to the field's width). Looked up as GetInputFields().
+     * before the egress control (in PSA after the egress parser), with the values
+     * of P4DequeueInfo::fields that Dequeue() gives (cut to the field's width).
+     * Looked up as GetInputFields().
      * \return at most P4QueueMetadata::MAX_FIELDS fields; none by default
      */
     virtual std::vector<P4SchedulerField> GetOutputFields() const;

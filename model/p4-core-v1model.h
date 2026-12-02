@@ -136,46 +136,6 @@ class P4CoreV1model : public P4SwitchCore
     /// @brief The rate of an egress queue in packets per second, 0 = no limit (set_queue_rate)
     uint64_t GetEgressPriorityQueueRate(size_t port, size_t priority) const;
 
-    /**
-     * @brief Replace the output queues by those of \p scheduler (the QueueScheduler
-     * attribute of P4SwitchNetDevice), which this function configures with
-     * QueueBufferSize and the number of priorities. Call it before the flow table
-     * sets queue depths or rates, and before the switch starts. The default is a
-     * P4StrictPriorityScheduler. The switch looks up the scheduler's input and
-     * output fields (P4QueueScheduler::GetInputFields(), GetOutputFields()) when
-     * it starts and after a program swap; it reads the input fields into each
-     * packet's P4QueueMetadata, and writes the output fields before the egress.
-     * @param scheduler the scheduler
-     */
-    void SetQueueScheduler(Ptr<P4QueueScheduler> scheduler);
-
-    /// @brief The scheduler of the output queues
-    Ptr<P4QueueScheduler> GetQueueScheduler() const;
-
-    /// @brief The names in the PHV ("scalars.<struct type>.<field>") of the
-    ///        scheduler's input fields, in its order, once the switch has started;
-    ///        empty for a field without a name
-    const std::vector<std::string>& GetSchedulerInputFields() const;
-
-    /// @brief The names in the PHV of the scheduler's output fields, as
-    ///        GetSchedulerInputFields()
-    const std::vector<std::string>& GetSchedulerOutputFields() const;
-
-    /**
-     * @brief Find a field of the user metadata in a P4 program
-     * @param config the BMv2 JSON of the program
-     * @param name the name: "rank" finds "<struct type>.rank" of the user
-     *        metadata, the full name "<struct type>.rank" that field alone
-     * @param attribute the attribute that gave the name ("RankField"), for the message
-     * @param field gets its name in the PHV, "scalars.<struct type>.rank"
-     * @return an error message (no such field, several, more than 64 bits);
-     *         empty if \p field is set
-     */
-    static std::string FindMetadataField(const std::string& config,
-                                         const std::string& name,
-                                         const std::string& attribute,
-                                         std::string* field);
-
   protected:
     /**
      * @brief Add the "simple_switch" Thrift service, which simple_switch_CLI uses
@@ -195,16 +155,6 @@ class P4CoreV1model : public P4SwitchCore
     uint64_t m_startTimestamp; ///< Simulation start timestamp
 
     std::unique_ptr<InputBuffer> input_buffer;
-
-    size_t m_queueBufferSize;               ///< QueueBufferSize: capacity of an output queue
-    Ptr<P4QueueScheduler> m_queueScheduler; ///< the output queues and their scheduler
-    std::vector<std::string> m_inputFields; ///< the scheduler's input fields in the PHV
-    std::vector<std::string> m_outputFields; ///< the scheduler's output fields in the PHV
-    bool m_started{false};                   ///< start_and_return_() has run
-
-    /// Look up the scheduler's input and output fields in the loaded program;
-    /// end the simulation if one is missing
-    void ResolveSchedulerFields();
 
     /// A field of the PHV, found by its name once per program: the index of its
     /// header in the PHV and its offset in the header. Every PHV of a program

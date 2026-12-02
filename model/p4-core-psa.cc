@@ -86,12 +86,11 @@ P4CorePsa::P4CorePsa(P4SwitchNetDevice* net_device,
       m_nbQueuesPerPort(nb_queues_per_port),
       m_inputBufferSize(input_buffer_size),
       input_buffer(input_buffer_size),
-      egress_buffer(nb_egress_threads,
-                    queue_buffer_size,
-                    EgressThreadMapper(nb_egress_threads),
-                    nb_queues_per_port),
       output_buffer(SSWITCH_VIRTUAL_QUEUE_NUM_PSA)
 {
+    // The output queues of psa_switch until SetQueueScheduler() replaces them
+    InitQueueScheduler(queue_buffer_size, nb_queues_per_port);
+
     // configure for the switch v1model
     m_thriftCommand = "psa_switch_CLI"; // default thrift command for v1model
     m_enableQueueingMetadata = true;    // enable queueing metadata for v1model
@@ -164,6 +163,7 @@ P4CorePsa::start_and_return_()
 {
     NS_LOG_FUNCTION("Switch ID: " << m_p4SwitchId << " start (event-driven scheduler)");
     CheckQueueingMetadata();
+    StartQueueScheduler();
     // The event-driven scheduler is triggered on-demand from Enqueue().
     // No initial polling event is scheduled.
 }
@@ -195,7 +195,7 @@ P4CorePsa::ScheduleEgressIfNeeded(uint32_t port)
     }
 
     Time now = Simulator::Now();
-    Time nextEligible = egress_buffer.get_next_tp_for_port(port);
+    Time nextEligible = m_queueScheduler->GetNextDequeueTime(port);
 
     if (nextEligible == Time::Max())
     {
@@ -229,18 +229,16 @@ P4CorePsa::EventDrivenEgressDequeue(uint32_t port)
         return;
     }
 
-    // Pop a rate-eligible packet of this port.
+    // The queue scheduler picks the next packet of this port that may leave now
     std::unique_ptr<bm::Packet> bm_packet;
     size_t out_port = static_cast<size_t>(port);
-    size_t priority = 0;
+    P4DequeueInfo info; // its queue, the packets left there, the output fields
 
-    egress_buffer.pop_back_for_port(port, &priority, &bm_packet);
-
-    if (!bm_packet)
+    if (!m_queueScheduler->Dequeue(port, &bm_packet, &info))
     {
         NS_LOG_DEBUG("PSA port " << port << ": no eligible packet right now");
         Time now = Simulator::Now();
-        Time nextEligible = egress_buffer.get_next_tp_for_port(port);
+        Time nextEligible = m_queueScheduler->GetNextDequeueTime(port);
         if (nextEligible != Time::Max() && nextEligible > now)
         {
             pstate.pendingEvent = Simulator::Schedule(nextEligible - now,
@@ -270,6 +268,16 @@ P4CorePsa::EventDrivenEgressDequeue(uint32_t port)
 
     phv->get_field("psa_egress_output_metadata.clone").set(0);
     phv->get_field("psa_egress_output_metadata.drop").set(0);
+
+    // What the scheduler tells the egress (GetOutputFields()): after the egress
+    // parser, which may write the user metadata, so the egress control sees it
+    for (size_t i = 0; i < m_outputFields.size(); i++)
+    {
+        if (!m_outputFields[i].empty())
+        {
+            phv->get_field(m_outputFields[i]).set(info.fields[i]);
+        }
+    }
 
     bm::Pipeline* egress_mau = this->get_pipeline("egress");
     egress_mau->apply(bm_packet.get());
@@ -410,7 +418,7 @@ P4CorePsa::EgressDone(uint32_t port)
 {
     CheckPendingSwap(); // the egress dropped the packet, or it left for ingress
     NoteEgressDrop(port);
-    if (egress_buffer.size(port) > 0)
+    if (m_queueScheduler->GetSize(port) > 0)
     {
         ScheduleEgressIfNeeded(port);
     }
@@ -433,7 +441,7 @@ P4CorePsa::PortTxComplete(uint32_t port)
             pstate.bufferEvent = Simulator::ScheduleNow(&P4CorePsa::TransmitFromBuffer, this, port);
         }
     }
-    else if (egress_buffer.size(port) > 0)
+    else if (m_queueScheduler->GetSize(port) > 0)
     {
         NS_LOG_DEBUG("PSA port " << port << ": PortTxComplete – more packets queued");
         ScheduleEgressIfNeeded(port);
@@ -518,11 +526,43 @@ P4CorePsa::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet
     if (priority >= m_nbQueuesPerPort)
     {
         NS_LOG_ERROR("Priority out of range, dropping packet");
+        packet.reset();
+        CheckPendingSwap(); // the switch may hold no packet now
         return;
     }
 
-    egress_buffer.push_front(egress_port, m_nbQueuesPerPort - 1 - priority, std::move(packet));
-    NS_LOG_DEBUG("PSA packet enqueued, Port: " << egress_port << ", Priority: " << priority);
+    // What the queue scheduler needs to know about the packet. As in a psa_switch
+    // with priority queues (SSWITCH_PRIORITY_QUEUEING_ON), priority 0 is served
+    // first: the strict-priority scheduler serves the highest queue first, so the
+    // packet goes to queue nbQueues - 1 - priority. A PSA program has no priority
+    // field, so all its packets go to the last queue: one FIFO per port, as the
+    // stock psa_switch has.
+    P4QueueMetadata meta;
+    meta.priority = static_cast<uint32_t>(m_nbQueuesPerPort - 1 - priority);
+    meta.timestamp = GetTimeStamp();
+    meta.bytes = static_cast<uint32_t>(packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
+    for (size_t i = 0; i < m_inputFields.size(); i++)
+    {
+        if (!m_inputFields[i].empty())
+        {
+            meta.fields[i] = phv->get_field(m_inputFields[i]).get<uint64_t>();
+        }
+    }
+
+    std::unique_ptr<bm::Packet> pushedOut;
+    if (!m_queueScheduler->Enqueue(egress_port, meta, packet, &pushedOut) || pushedOut)
+    {
+        // A full queue dropped the packet, or a queued one: the switch may hold
+        // no packet now
+        NS_LOG_DEBUG("PSA port " << egress_port << ": the output queues dropped a packet");
+        pushedOut.reset();
+        packet.reset();
+        CheckPendingSwap();
+    }
+    else
+    {
+        NS_LOG_DEBUG("PSA packet enqueued, Port: " << egress_port << ", Priority: " << priority);
+    }
 
     // Event-driven scheduler: trigger a dequeue attempt for this port.
     ScheduleEgressIfNeeded(egress_port);
@@ -721,23 +761,16 @@ P4CorePsa::HandleEgressPipeline(size_t worker_id)
 {
     NS_LOG_FUNCTION("PSA HandleEgressPipeline (delegates to event-driven dequeue)");
 
-    // Quick check: any queue non-empty?
-    int queue_number = SSWITCH_VIRTUAL_QUEUE_NUM_PSA;
     bool any_queued = false;
-    for (int i = 0; i < queue_number; i++)
+    for (int i = 0; i < SSWITCH_VIRTUAL_QUEUE_NUM_PSA; i++)
     {
-        if (egress_buffer.size(i) > 0)
+        if (m_queueScheduler->GetSize(i) > 0)
         {
             any_queued = true;
-            break;
+            ScheduleEgressIfNeeded(static_cast<uint32_t>(i));
         }
     }
-    if (!any_queued)
-        return false;
-
-    // Delegate to event-driven path (UINT32_MAX = any port).
-    EventDrivenEgressDequeue(UINT32_MAX);
-    return true;
+    return any_queued;
 }
 
 void
@@ -800,46 +833,43 @@ P4CorePsa::CalculateScheduleTime()
                                << " pps (0 = no limit), link rate = " << m_linkRateBps << " bps");
 }
 
+// The queue commands take the queue, as in a psa_switch with priority queues:
+// priority p of the program is queue nbQueues - 1 - p (EnqueueNow())
+
 int
 P4CorePsa::SetEgressPriorityQueueDepth(size_t port, size_t priority, const size_t depth_pkts)
 {
-    egress_buffer.set_capacity(port, priority, depth_pkts);
-    return 0;
+    return m_queueScheduler->SetCapacity(port, priority, depth_pkts);
 }
 
 int
 P4CorePsa::SetEgressQueueDepth(size_t port, const size_t depth_pkts)
 {
-    egress_buffer.set_capacity(port, depth_pkts);
-    return 0;
+    return m_queueScheduler->SetPortCapacity(port, depth_pkts);
 }
 
 int
 P4CorePsa::SetAllEgressQueueDepths(const size_t depth_pkts)
 {
-    egress_buffer.set_capacity_for_all(depth_pkts);
-    return 0;
+    return m_queueScheduler->SetAllCapacities(depth_pkts);
 }
 
 int
 P4CorePsa::SetEgressPriorityQueueRate(size_t port, size_t priority, const uint64_t rate_pps)
 {
-    egress_buffer.set_rate(port, priority, rate_pps);
-    return 0;
+    return m_queueScheduler->SetRate(port, priority, rate_pps);
 }
 
 int
 P4CorePsa::SetEgressQueueRate(size_t port, const uint64_t rate_pps)
 {
-    egress_buffer.set_rate(port, rate_pps);
-    return 0;
+    return m_queueScheduler->SetPortRate(port, rate_pps);
 }
 
 int
 P4CorePsa::SetAllEgressQueueRates(const uint64_t rate_pps)
 {
-    egress_buffer.set_rate_for_all(rate_pps);
-    return 0;
+    return m_queueScheduler->SetAllRates(rate_pps);
 }
 
 size_t
@@ -851,13 +881,13 @@ P4CorePsa::GetNQueuesPerPort() const
 size_t
 P4CorePsa::GetEgressPriorityQueueDepth(size_t port, size_t priority) const
 {
-    return egress_buffer.get_capacity(port, priority);
+    return m_queueScheduler->GetCapacity(port, priority);
 }
 
 uint64_t
 P4CorePsa::GetEgressPriorityQueueRate(size_t port, size_t priority) const
 {
-    return egress_buffer.get_rate(port, priority);
+    return m_queueScheduler->GetRate(port, priority);
 }
 
 } // namespace ns3

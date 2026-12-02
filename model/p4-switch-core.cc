@@ -777,6 +777,10 @@ P4SwitchCore::TrySwap()
         NS_ABORT_MSG_IF(!m_programFeatures->Load(config, &error),
                         "Switch " << m_p4SwitchId << ": " << error);
     }
+    if (m_queueScheduler)
+    {
+        ResolveSchedulerFields(); // the new program may name them differently
+    }
     ProgramSwapped();
     NS_LOG_INFO("Switch " << m_p4SwitchId << " swapped its P4 program; " << m_heldFrames.size()
                           << " held frames enter the pipeline");
@@ -1860,5 +1864,178 @@ P4SwitchCore::CheckQueueingMetadata()
                           << " Your JSON input does not define any queueing metadata fields");
     }
     m_enableQueueingMetadata = false;
+}
+
+void
+P4SwitchCore::InitQueueScheduler(size_t capacity, size_t nbQueuesPerPort)
+{
+    m_queueBufferSize = capacity;
+    m_nbQueuesPerPort = nbQueuesPerPort;
+    // The output queues of BMv2's simple_switch and psa_switch until
+    // SetQueueScheduler() replaces them
+    SetQueueScheduler(CreateObject<P4StrictPriorityScheduler>());
+}
+
+void
+P4SwitchCore::StartQueueScheduler()
+{
+    ResolveSchedulerFields();
+    m_queuesStarted = true;
+}
+
+void
+P4SwitchCore::SetQueueScheduler(Ptr<P4QueueScheduler> scheduler)
+{
+    NS_LOG_FUNCTION(this << scheduler);
+    NS_ABORT_MSG_IF(!scheduler, "Switch ID " << m_p4SwitchId << ": no queue scheduler");
+    NS_ABORT_MSG_IF(m_nbQueuesPerPort == 0,
+                    "Switch ID " << m_p4SwitchId << ": this switch has no output queues");
+    NS_ABORT_MSG_IF(m_queuesStarted,
+                    "Switch ID " << m_p4SwitchId
+                                 << ": SetQueueScheduler() after the switch has started");
+    scheduler->Configure(m_p4SwitchId, m_queueBufferSize, m_nbQueuesPerPort);
+    m_queueScheduler = scheduler;
+}
+
+Ptr<P4QueueScheduler>
+P4SwitchCore::GetQueueScheduler() const
+{
+    return m_queueScheduler;
+}
+
+const std::vector<std::string>&
+P4SwitchCore::GetSchedulerInputFields() const
+{
+    return m_inputFields;
+}
+
+const std::vector<std::string>&
+P4SwitchCore::GetSchedulerOutputFields() const
+{
+    return m_outputFields;
+}
+
+void
+P4SwitchCore::ResolveSchedulerFields()
+{
+    const std::string scheduler = m_queueScheduler->GetInstanceTypeId().GetName();
+    std::string config; // the program's JSON, read once a field needs it
+    auto resolve = [&](const std::vector<P4SchedulerField>& fields,
+                       const std::string& kind,
+                       std::vector<std::string>* resolved) {
+        NS_ABORT_MSG_IF(fields.size() > P4QueueMetadata::MAX_FIELDS,
+                        "Switch ID " << m_p4SwitchId << ": " << scheduler << " names "
+                                     << fields.size() << " " << kind << " fields, at most "
+                                     << P4QueueMetadata::MAX_FIELDS);
+        resolved->assign(fields.size(), "");
+        for (size_t i = 0; i < fields.size(); i++)
+        {
+            if (fields[i].name.empty())
+            {
+                continue;
+            }
+            if (config.empty())
+            {
+                config = get_config();
+            }
+            std::string error =
+                FindMetadataField(config, fields[i].name, fields[i].attribute, &(*resolved)[i]);
+            NS_ABORT_MSG_IF(!error.empty(),
+                            "Switch ID " << m_p4SwitchId << ": " << scheduler << ": " << error);
+            NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": " << kind << " field "
+                                     << fields[i].attribute << " is " << (*resolved)[i]);
+        }
+    };
+    resolve(m_queueScheduler->GetInputFields(), "input", &m_inputFields);
+    resolve(m_queueScheduler->GetOutputFields(), "output", &m_outputFields);
+}
+
+std::string
+P4SwitchCore::FindMetadataField(const std::string& config,
+                                const std::string& name,
+                                const std::string& attribute,
+                                std::string* field)
+{
+    // P4c puts the fields of the user metadata into the header "scalars", named
+    // "<struct type>.<field>" (meta.rank of a struct metadata_t: metadata_t.rank),
+    // next to its temporaries (tmp_0, ...), which have no dot. In a PSA program the
+    // ingress and the egress share the fields of a user metadata type. p4c-bm2-psa
+    // also puts copies of the PSA standard metadata there
+    // (psa_ingress_output_metadata_t.egress_port), which nothing reads or writes:
+    // the program uses the headers of those types (psa_ingress_output_metadata).
+    Json::Value root;
+    Json::CharReaderBuilder reader;
+    std::string errors;
+    std::istringstream stream(config);
+    if (!Json::parseFromStream(reader, stream, &root, &errors))
+    {
+        return "cannot read the P4 program: " + errors;
+    }
+    std::string scalarsType;
+    std::set<std::string> headerTypes; // the types of the other headers
+    for (const Json::Value& header : root["headers"])
+    {
+        if (header["name"].asString() == "scalars")
+        {
+            scalarsType = header["header_type"].asString();
+        }
+        else
+        {
+            headerTypes.insert(header["header_type"].asString());
+        }
+    }
+    std::vector<std::pair<std::string, int>> matches; // name, bits
+    std::string fields;                               // the metadata fields, for the message
+    const std::string suffix = "." + name;
+    for (const Json::Value& type : root["header_types"])
+    {
+        if (type["name"].asString() != scalarsType)
+        {
+            continue;
+        }
+        for (const Json::Value& f : type["fields"])
+        {
+            std::string candidate = f[0].asString();
+            const size_t dot = candidate.find('.');
+            if (dot == std::string::npos)
+            {
+                continue; // a temporary or padding
+            }
+            if (headerTypes.count(candidate.substr(0, dot)))
+            {
+                continue; // a copy of a header's field (PSA standard metadata)
+            }
+            fields += (fields.empty() ? "" : ", ") + candidate;
+            bool endsWith =
+                candidate.size() > suffix.size() &&
+                candidate.compare(candidate.size() - suffix.size(), suffix.size(), suffix) == 0;
+            if (candidate == name || endsWith)
+            {
+                matches.emplace_back(candidate, f[1].asInt());
+            }
+        }
+    }
+    if (matches.empty())
+    {
+        return "the P4 program has no metadata field \"" + name + "\" for " + attribute +
+               "; its metadata fields: " + (fields.empty() ? std::string("none") : fields);
+    }
+    if (matches.size() > 1)
+    {
+        std::string names;
+        for (const auto& m : matches)
+        {
+            names += (names.empty() ? "" : ", ") + m.first;
+        }
+        return "several metadata fields match " + attribute + " \"" + name + "\": " + names +
+               "; give the full name";
+    }
+    if (matches[0].second > 64)
+    {
+        return "the field " + matches[0].first + " (" + attribute + ") has " +
+               std::to_string(matches[0].second) + " bits, at most 64";
+    }
+    *field = "scalars." + matches[0].first;
+    return "";
 }
 } // namespace ns3
