@@ -45,6 +45,8 @@
  *   against a plain reference with buckets and limits; in the switch, frames
  *   leave at the rate of their bytes, a burst at once, limits drop and count,
  *   and the root's rate shapes the port.
+ * - PSA (program p4src/pifo/fields_psa): P4PifoScheduler and a PIFO tree whose
+ *   root has a rate send by rank, the tree at the rate of the frames' bytes.
  */
 
 #include "ns3/core-module.h"
@@ -2886,6 +2888,78 @@ class PifoTreeRateSchedulerTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * PIFOs in a PSA switch (program fields_psa, whose ingress writes the rank
+ * into meta.a: etherType[7:0] = rank << 4). After frame 0, which leaves at
+ * once, P4PifoScheduler sends the burst by rank, back to back: L(k) x 0.08 us
+ * apart at the receiver, with L(k) = 214 + k bytes. A PIFO tree whose root has
+ * a rate of 10 Mbps sends it by rank too, each frame L(previous) x 0.8 us
+ * after the one before left: the PSA switch gives the scheduler the frame's
+ * length.
+ */
+class PsaPifoTestCase : public TestCase
+{
+  public:
+    PsaPifoTestCase()
+        : TestCase("PSA: a PIFO and a PIFO tree with a token bucket send by rank, the tree at "
+                   "its rate")
+    {
+    }
+
+  private:
+    /// \param scheduler QueueScheduler
+    /// \return the frames that arrived
+    std::vector<Arrival> Run(const std::string& scheduler)
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = scheduler;
+        o.arch = P4SWITCH_ARCH_PSA;
+        o.program = "pifo/fields_psa.json";
+        Network net = BuildNetwork(o, &arrivals);
+        SendBurst(net);
+        Simulator::Stop(MilliSeconds(10));
+        Simulator::Run();
+        Simulator::Destroy();
+        return arrivals;
+    }
+
+    void DoRun() override
+    {
+        auto bytes = [](uint32_t k) { return 214.0 + k; };
+        std::vector<uint32_t> rest;
+        for (uint32_t k = 1; k < BURST_RANKS.size(); k++)
+        {
+            rest.push_back(k);
+        }
+        std::vector<uint32_t> expected = {0};
+        for (uint32_t k : ByRank(rest, BURST_RANKS))
+        {
+            expected.push_back(k);
+        }
+        for (bool tree : {false, true})
+        {
+            const std::string name = tree ? "PIFO tree" : "PIFO";
+            std::vector<Arrival> a =
+                Run(tree ? "ns3::P4PifoTreeScheduler[Tree=root|RankFields=a|NodeRates=root:10Mbps]"
+                         : "ns3::P4PifoScheduler[RankField=a]");
+            std::vector<uint32_t> ks = FrameNumbers(a);
+            NS_TEST_ASSERT_MSG_EQ(Str(ks), Str(expected), name << ": not by rank");
+            for (size_t j = 1; j < a.size(); j++)
+            {
+                double gap = (a[j].time - a[j - 1].time).GetSeconds() * 1e6;
+                // Back to back: the time frame j takes at 100 Mbps. At 10 Mbps:
+                // it leaves when the bucket holds the bytes of the one before
+                double want =
+                    tree ? bytes(ks[j - 1]) * 0.8 + (bytes(ks[j]) - bytes(ks[j - 1])) * 0.08
+                         : bytes(ks[j]) * 0.08;
+                NS_TEST_EXPECT_MSG_EQ_TOL(gap, want, 0.01, name << ": frame " << ks[j]);
+            }
+        }
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The queue schedulers of v1model and PSA switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
@@ -2923,5 +2997,6 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoTreeRateTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeRateRandomTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeRateSchedulerTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PsaPifoTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;
