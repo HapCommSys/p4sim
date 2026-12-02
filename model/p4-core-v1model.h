@@ -28,6 +28,8 @@
 #include "ns3/switched-ethernet-channel.h"
 
 #include <bm/bm_sim/counters.h>
+#include <bm/bm_sim/phv.h>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -203,6 +205,88 @@ class P4CoreV1model : public P4SwitchCore
     /// Look up the scheduler's input and output fields in the loaded program;
     /// end the simulation if one is missing
     void ResolveSchedulerFields();
+
+    /// A field of the PHV, found by its name once per program: the index of its
+    /// header in the PHV and its offset in the header. Every PHV of a program
+    /// has the same headers, so these find the field in any of them without
+    /// the string hash and map lookup of PHV::get_field(name).
+    struct PhvField
+    {
+        int header{-1}; ///< the header's index in the PHV; -1: the program has no such field
+        int offset{0};  ///< the field's offset in its header
+
+        /// @return the program has the field
+        bool Exists() const
+        {
+            return header >= 0;
+        }
+
+        /// @param phv a PHV of the program
+        /// @return the field in \p phv
+        bm::Field& In(bm::PHV* phv) const
+        {
+            return phv->get_field(static_cast<bm::header_id_t>(header), offset);
+        }
+    };
+
+    /**
+     * @brief What the core uses of the loaded program on every packet, found by
+     * name once per program (Program()): its parser, pipelines and deparser, and
+     * the standard, intrinsic and queueing metadata fields and the scheduler's
+     * fields. A program swap makes the core find them again.
+     */
+    struct ProgramObjects
+    {
+        bool found{false};                  ///< found for the loaded program
+        size_t headers{0};                  ///< the headers of the program's PHV (a check)
+        bm::Parser* parser{nullptr};        ///< "parser"
+        bm::Pipeline* ingress{nullptr};     ///< "ingress"
+        bm::Pipeline* egress{nullptr};      ///< "egress"
+        bm::Deparser* deparser{nullptr};    ///< "deparser"
+        PhvField ingressPort;               ///< standard_metadata.ingress_port
+        PhvField packetLength;              ///< standard_metadata.packet_length
+        PhvField instanceType;              ///< standard_metadata.instance_type
+        PhvField egressSpec;                ///< standard_metadata.egress_spec
+        PhvField egressPort;                ///< standard_metadata.egress_port
+        PhvField parserError;               ///< standard_metadata.parser_error
+        PhvField checksumError;             ///< standard_metadata.checksum_error
+        PhvField ingressTimestamp;          ///< intrinsic_metadata.ingress_global_timestamp
+        PhvField egressTimestamp;           ///< intrinsic_metadata.egress_global_timestamp
+        PhvField mcastGrp;                  ///< intrinsic_metadata.mcast_grp
+        PhvField priority;                  ///< intrinsic_metadata.priority
+        PhvField egressRid;                 ///< intrinsic_metadata.egress_rid
+        PhvField lagHash;                   ///< intrinsic_metadata.lag_hash
+        PhvField enqTimestamp;              ///< queueing_metadata.enq_timestamp
+        PhvField enqQdepth;                 ///< queueing_metadata.enq_qdepth
+        PhvField deqTimedelta;              ///< queueing_metadata.deq_timedelta
+        PhvField deqQdepth;                 ///< queueing_metadata.deq_qdepth
+        PhvField qid;                       ///< queueing_metadata.qid
+        std::vector<PhvField> inputFields;  ///< the scheduler's input fields (m_inputFields)
+        std::vector<PhvField> outputFields; ///< the scheduler's output fields (m_outputFields)
+    };
+
+    ProgramObjects m_program; ///< found for the loaded program, once a packet came
+
+    /**
+     * @param phv a PHV of the loaded program
+     * @return the program's objects, found with \p phv if they are not yet
+     */
+    const ProgramObjects& Program(bm::PHV* phv);
+
+    /**
+     * @brief Find a field by name in a PHV
+     * @param phv a PHV of the program
+     * @param name the field's name, also an alias (intrinsic_metadata.*); empty: none
+     * @return its header and offset; header -1 if the program has no such field
+     */
+    static PhvField FindField(bm::PHV* phv, const std::string& name);
+
+    /**
+     * @param field a field of the program
+     * @param name its name, for the message
+     * @return \p field; ends the simulation if the program has no such field
+     */
+    PhvField Required(PhvField field, std::string_view name) const;
 
     /**
      * @brief Put \p packet into the input buffer and let the ingress pipeline
