@@ -238,11 +238,18 @@ the C and C++ libraries (`malloc`, `memcpy`, `std::string`, ...) and in ns-3's
   for them: 9 to 11 % of the time, and 28 % (one switch) to 43 % (fat tree) of the
   instructions of the optimized build (next section). P4sim's log patch for BMv2
   makes the macros check the level first ([Build options](#build-options)).
-- **Fields by name.** P4sim's v1model core reads and writes about ten
+- **Fields by name.** P4sim's v1model core read and wrote about ten
   `standard_metadata` and intrinsic fields per packet with
-  `phv->get_field("standard_metadata.egress_spec")` and finds its parser,
+  `phv->get_field("standard_metadata.egress_spec")` and found its parser,
   pipelines and deparser by name (`get_pipeline("ingress")`): each a string hash
-  and a map lookup, and in a large network a cache miss.
+  and a map lookup, and in a large network a cache miss. It now finds them once
+  per program (December 2026), and keeps for each field its header and offset in
+  the PHV. CPU time of the traffic, the median of three to five runs taking
+  turns with the version before, the same traffic: one switch (200,000 packets)
+  4.10 s → 3.85 s (6.6 %), a k=4 fat tree 2.75 s → 2.45 s (12 %), k=8
+  2.79 s → 2.44 s (14 %): more than the 3 to 4 % of the profile, as the large
+  networks also lose cache misses. The PSA, PNA and pipeline cores still look
+  them up by name.
 - **P4sim's glue** has no single hot spot: the largest items are the
   switched-Ethernet channel (4 %), the egress dequeue (1 %), `Receive()` (1 %)
   and `ConvertToBmPacket()` (1 to 2 %), which allocates and copies each frame
@@ -340,7 +347,7 @@ Ranked by gain for the cost.
 | 2 | Make BMv2's log macros check the level before they build their message. Done where `install.sh` and the `Dockerfile` build BMv2 (`patches/bmv2-log-level-check.patch`); upstream proposal pending | the effect of `--disable-logging-macros` without losing `BmLogLevel`: in the default build 23 to 40 % of the instructions, 1.4 to 1.7 times the speed | a BMv2 rebuild for a BMv2 installed otherwise |
 | 3 | Done: flow tables load in the process (`FlowTableLoader` `Auto`, the default) instead of one Python CLI per switch | init of k=16 from 228 s to 3.9 s, k=8 from 12 s to 0.4 s; 3 file descriptors per switch instead of 8 | – |
 | 4 | Raise the soft limit of open files to the hard limit when switches start | more than about 330 switches (120 with the runtime CLI) without `ulimit -n` | a few lines |
-| 5 | Resolve the PHV fields and P4 objects that the v1model core uses once per program | 3 to 4 %, more in large networks | small |
+| 5 | Done for v1model: the core finds the PHV fields and P4 objects it uses once per program | one switch 6.6 %, fat trees 12 % (k=4) and 14 % (k=8) | – |
 | 6 | Use switched-Ethernet ports instead of CSMA bridge ports | 25 to 30 % per packet; no CSMA losses at line rate | a choice in the user's script |
 | – | BMv2 `-O3`, `--disable-elogger` | none | – |
 
