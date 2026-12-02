@@ -57,15 +57,19 @@ namespace ns3
  * are computed in the ingress.
  *
  * Token buckets and backlog limits per node, without P4 code (NodeRates,
- * NodeLimits): a node's rate limits how often its parent schedules it, with a
- * burst in bytes; the root's rate shapes the port. A node's limit caps the
- * packets in its subtree; more are dropped when they arrive. With ShapingFields
- * too, an element waits for the P4 program's time, then for the bucket.
- * The buckets count the frame's bytes as they entered the switch
- * (packet_length). A reference names a node: a bucket counts the bytes of the
- * packet whose reference it holds, so it counts the bytes that leave exactly
- * when the node sends its packets in their order of arrival and no
- * ShapingFields time holds the references to it.
+ * NodeLimits): a node's rate limits how fast references to it enter its
+ * parent, with a burst in bytes (the shaping of the PIFO paper); the parent
+ * then schedules them by rank, so references that waited behind a sibling
+ * leave back to back once it is served. The rate holds over time, and exactly
+ * at the output when the node has priority. The root's rate shapes the port. A
+ * node's limit caps the packets in its subtree; more are dropped when they
+ * arrive. With ShapingFields too, an element waits for the P4 program's time,
+ * then for the bucket. The buckets count the frame's bytes as they entered the
+ * switch (packet_length). A reference names a node: a bucket counts the bytes
+ * of the packet whose reference it holds, so it counts the bytes that leave
+ * exactly when the node sends its packets in their order of arrival and its
+ * references reach the bucket in that order too (no ShapingFields time holds
+ * them and no node below has a rate).
  *
  * Each tree holds QueueBufferSize packets, for the whole port, the waiting ones
  * too; a full tree, or a leaf that does not exist, drops the arriving packet.
@@ -178,6 +182,7 @@ class P4PifoTreeScheduler : public P4QueueScheduler
     std::unordered_map<size_t, Tree> m_trees;              ///< by port
     uint64_t m_leafDrops{0};        ///< packets with a leaf that does not exist
     bool m_warnedNever{false};      ///< warned of a time beyond ns-3's end
+    bool m_warnedNoBytes{false};    ///< warned of a packet without its length
     std::set<std::string> m_warned; ///< the commands warned about
 };
 

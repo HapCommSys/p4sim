@@ -91,7 +91,10 @@ line (bridge ports only, the old timing model) and gets no more changes.
     the time a shaped element comes out, as in the PIFO paper (here the ranks
     and times come from the ingress; only the built-in buckets run then);
     buckets and limits per port, and changing them at run time (a command or
-    an API). Not planned: a P4 program per node
+    an API); a bucket below the root that holds its node's packets at the
+    output, as Linux `tbf` (now it holds the node's references in front of
+    the parent, which may send those that wait there back to back). Not
+    planned: a P4 program per node
     that runs at enqueue and dequeue (as PIFO-TM), one tree shape per port,
     changing the tree at run time, and dropping the largest rank in a full tree
     (it would have to remove a reference at every level). The rank examples

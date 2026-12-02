@@ -433,11 +433,12 @@ class PifoTree
      * @param now the time
      * @return when Pop() can give out an item next: \p now if it can now; else
      *         the time the root gets its next element, or the root's bucket
-     *         holds the next item's bytes; NEVER if the tree is empty. If a
-     *         node below the root has a rate, this may be early: an element
-     *         that reaches a bucket then may wait on (ask again then). If the
-     *         root has a burst, it is not after the next time an element
-     *         waits for, as that element may change the next item.
+     *         holds the next item's bytes; NEVER if the tree is empty. It is
+     *         never late, but may be early (ask again then): an element that
+     *         reaches a bucket below the root then may wait on, the root's
+     *         bucket may hold the root's next element on, and with a burst at
+     *         the root it is not after the next time any element waits for, as
+     *         that element may change the next item.
      */
     uint64_t NextDequeueTime(uint64_t now)
     {

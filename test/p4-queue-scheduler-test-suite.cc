@@ -2291,6 +2291,9 @@ class PifoTreeShapingSchedulerTestCase : public TestCase
  * - The bucket runs after the P4 program's time: an item held until 500 takes
  *   no bytes before then, so a later one passes at once. If the rate is taken
  *   away before 500, it passes no bucket.
+ * - The bucket sits in front of the parent: a's references pass it at its
+ *   rate, then wait in the root behind b, which has priority, and leave back
+ *   to back once b is served.
  * - A limit drops the arriving item and counts it at its node; waiting items
  *   count; once one left, the next is queued.
  * - The root's rate spaces the items that Pop() gives out by their own bytes,
@@ -2394,6 +2397,19 @@ class PifoTreeRateTestCase : public TestCase
         off.SetRate(a, 0, 0);
         NS_TEST_EXPECT_MSG_EQ(PopAt(off, {500}), "1@500 ", "The rate taken away while it waited");
 
+        PifoTree<int> behind(ab, 10);
+        behind.SetRate(a, byte, 0);
+        int bh[] = {1, 2, 3, 9};
+        for (int k = 0; k < 3; k++)
+        {
+            behind.Push(0, TreeRanks{1, 0}, bh[k], {}, 0, 100);
+        }
+        behind.Push(1, TreeRanks{0, 0}, bh[3], {}, 0, 100);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(behind, {250}),
+                              "9@250 1@250 2@250 3@250 ",
+                              "a's references passed its bucket at 0, 100 and 200 and wait "
+                              "behind b, then leave back to back");
+
         PifoTree<int> limited(ab, 10);
         limited.SetRate(a, byte, 0);
         limited.SetLimit(a, 2);
@@ -2452,10 +2468,11 @@ class PifoTreeRateTestCase : public TestCase
  * too: a reference every 1 to 30 ns, bursts of 0 to 3000 bytes), limits (on a
  * third of the nodes), capacities, and in every other round P4 times; then
  * random pushes of 1 to 1500 bytes (some to a missing leaf) and pops while the
- * time goes on by 0 to 3 ns per step: the same drops, items, leaves and ranks
- * given out, next dequeue times and leaf sizes, and the invariant after each
- * step. Without the reference, no item leaves before the next dequeue time of
- * the step before.
+ * time goes on by 0 to 3 ns per step, and now and then by up to 5 us: the same
+ * drops, items, leaves and ranks given out, next dequeue times and leaf sizes,
+ * and the invariant after each step. Without the reference, no item leaves
+ * before the next dequeue time of the step before, and a copy of the tree
+ * gives out nothing at a random time between now and the next dequeue time.
  */
 class PifoTreeRateRandomTestCase : public TestCase
 {
@@ -2475,6 +2492,7 @@ class PifoTreeRateRandomTestCase : public TestCase
         uint64_t limitDrops = 0; // drops for limits
         uint64_t pops = 0;       // items given out
         uint64_t waited = 0;     // items given out at a next dequeue time after the step before
+        uint64_t tried = 0;      // pops of a copy before the next dequeue time
         for (const char* text :
              {"root", "root(a,b)", "root(a(f0,f1),b)", "r(x(a,b,c),y(d(e,f)),g)"})
         {
@@ -2505,7 +2523,7 @@ class PifoTreeRateRandomTestCase : public TestCase
                 for (int op = 0; op < 2000; op++)
                 {
                     const uint64_t before = now;
-                    now += rng() % 4;
+                    now += rng() % 50 == 0 ? rng() % 5000 : rng() % 4;
                     if (rng() % 100 < 55)
                     {
                         auto leaf = static_cast<uint32_t>(rng() % (shape.GetLeaves() + 1));
@@ -2557,6 +2575,21 @@ class PifoTreeRateRandomTestCase : public TestCase
                     }
                     uint64_t next = tree.NextDequeueTime(now);
                     promised = next;
+                    if (next > now && next != PifoTree<int>::NEVER)
+                    {
+                        // A copy, so that the run goes on as before
+                        PifoTree<int> copy = tree;
+                        const uint64_t at = now + rng() % (next - now);
+                        int item = -1;
+                        uint32_t leaf = 0;
+                        TreeRanks popped{};
+                        NS_TEST_ASSERT_MSG_EQ(copy.Pop(&item, &leaf, &popped, at),
+                                              false,
+                                              text << ", round " << round << ": a pop at " << at
+                                                   << " after " << op
+                                                   << ", before the next dequeue time " << next);
+                        tried++;
+                    }
                     NS_TEST_ASSERT_MSG_EQ(next,
                                           naive.NextDequeueTime(now),
                                           text << ", round " << round << ": the next dequeue "
@@ -2584,14 +2617,16 @@ class PifoTreeRateRandomTestCase : public TestCase
                 }
             }
         }
-        // The case tests something (9117, 27323, 6501, 21875 and 3105 when
-        // written): items held back, given out, dropped for limits, and given
-        // out at a next dequeue time after the step before
+        // The case tests something (7515, 24543, 4772, 23934, 3381 and 24543
+        // when written): items held back, next dequeue times after now, drops
+        // for limits, items given out, items given out at a next dequeue time
+        // after the step before, and pops of a copy before the next time
         NS_TEST_EXPECT_MSG_GT(held, 3000, "Too few pops held back by the buckets");
         NS_TEST_EXPECT_MSG_GT(later, 10000, "Too few next dequeue times after now");
         NS_TEST_EXPECT_MSG_GT(limitDrops, 2000, "Too few drops for limits");
         NS_TEST_EXPECT_MSG_GT(pops, 10000, "Too few items given out");
         NS_TEST_EXPECT_MSG_GT(waited, 1000, "Too few items given out at a later next time");
+        NS_TEST_EXPECT_MSG_GT(tried, 10000, "Too few pops of a copy before the next time");
     }
 };
 

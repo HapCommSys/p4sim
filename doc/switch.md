@@ -241,13 +241,18 @@ p4.SetDeviceAttribute("QueueScheduler",
 
   `NodeRates` gives a node a token bucket, `node:rate[:burst]`, separated by
   commas: the rate as ns-3's `DataRate`, the burst in bytes (default 0). It
-  limits how often the node's parent schedules the node: a reference to the
-  node enters the parent once the bucket holds the bytes of its packet. The
+  limits how fast references to the node enter its parent: one enters once the
+  bucket holds the bytes of its packet (the shaping of the PIFO paper). The
   bucket fills at the rate up to the burst, and holds at least one packet. With
-  burst 0 the packets are spaced by their lengths at the rate (a leaky bucket);
-  after an idle time, `burst` bytes pass at once, as with Linux `tbf` and
-  `TbfQueueDisc`. The root's rate shapes the port: it sends a packet once the
-  root's bucket holds the packet's bytes. The buckets count the frame as it
+  burst 0 the references are spaced by their packets' lengths at the rate (a
+  leaky bucket); after an idle time, `burst` bytes pass at once, as with Linux
+  `tbf` and `TbfQueueDisc`. Unlike those, the bucket sits in front of the
+  parent, not at the output: the parent schedules the references that passed
+  by rank, so while it serves a sibling first, they wait there and then leave
+  back to back. The rate holds over time; at the output it holds exactly when
+  the node has priority over its siblings (as class A in `p4-pifo-shaping`),
+  or with the root's rate. The root's rate shapes the port: it sends a packet
+  once the root's bucket holds the packet's bytes. The buckets count the frame as it
   entered the switch (`packet_length`, without preamble and FCS) and compute in
   integers, without drift (the shaper form of GCRA).
 - `NodeLimits` caps the packets in a node's subtree, the waiting ones too: a
@@ -267,8 +272,9 @@ p4.SetDeviceAttribute("QueueScheduler",
   packet: a bucket counts the bytes of the packet whose reference it holds,
   while the parent sends the node's smallest packet. The bytes are exact when
   the node sends its packets in their order of arrival (a FIFO leaf, as in
-  `p4-pifo-shaping`) and no time from the program holds the references to the
-  node; otherwise the rate holds over time, and short bursts may
+  `p4-pifo-shaping`) and its references reach the bucket in that order too (no
+  time from the program holds them and no node below has a rate); otherwise
+  the rate holds over time, and short bursts may
   differ by the lengths of the packets. The root's bucket counts the packets
   that leave.
 - Times from the P4 program: `ShapingFields` (default none) names a field per

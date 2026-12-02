@@ -113,14 +113,17 @@ P4PifoTreeScheduler::GetTypeId()
             .AddAttribute("NodeRates",
                           "Token buckets: node:rate[:burst], separated by commas, such as "
                           "a:30Mbps:3000,b:10Mbps. The rate (bit/s, as ns-3's DataRate) limits "
-                          "how often the node's parent schedules it: a reference to the node "
-                          "enters the parent once the bucket holds the bytes of its packet. "
-                          "The bucket fills at the rate up to burst bytes (at least the "
-                          "packet; default 0: no burst, the packets spaced by their lengths "
-                          "at the rate). The root's rate shapes the port: it sends a packet "
-                          "once the root's bucket holds its bytes. The bytes are those of the "
-                          "frame as it entered the switch (packet_length). Each port's tree "
-                          "has its own buckets. Empty: none.",
+                          "how fast references to the node enter its parent: one enters once "
+                          "the bucket holds the bytes of its packet. The bucket fills at the "
+                          "rate up to burst bytes (at least the packet; default 0: no burst, "
+                          "the references spaced by their packets' lengths at the rate). The "
+                          "parent then schedules them by rank: references that wait there "
+                          "behind a sibling leave back to back once it is served, so the rate "
+                          "holds over time, and exactly at the output when the node has "
+                          "priority. The root's rate shapes the port: it sends a packet once "
+                          "the root's bucket holds its bytes. The bytes are those of the frame "
+                          "as it entered the switch (packet_length). Each port's tree has its "
+                          "own buckets. Empty: none.",
                           StringValue(""),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_nodeRatesText),
                           MakeStringChecker())
@@ -359,6 +362,13 @@ P4PifoTreeScheduler::Enqueue(uint32_t port,
             }
         }
     }
+    if (meta.bytes == 0 && !m_nodeRates.empty() && !m_warnedNoBytes)
+    {
+        m_warnedNoBytes = true;
+        std::cerr << "P4sim warning: switch " << m_switchId << ": P4PifoTreeScheduler: a "
+                  << "packet without its length (P4QueueMetadata::bytes is 0), so NodeRates "
+                  << "does not hold it back (warned once)" << std::endl;
+    }
     bool queued =
         GetTree(port).Push(static_cast<uint32_t>(leaf), ranks, packet, times, now, meta.bytes);
     NS_LOG_DEBUG("Switch " << m_switchId << ", port " << port << ": leaf " << leaf << ", rank0 "
@@ -553,8 +563,8 @@ P4PifoTreeScheduler::WarnIgnored(const std::string& command)
     {
         std::cerr << "P4sim warning: switch " << m_switchId << ": " << command
                   << " does not apply to P4PifoTreeScheduler and is ignored (each port has one "
-                     "PIFO tree, without a rate; set_queue_depth without a priority sets its "
-                     "capacity)"
+                     "PIFO tree; its rates are those of NodeRates; set_queue_depth without a "
+                     "priority sets its capacity)"
                   << std::endl;
     }
 }
