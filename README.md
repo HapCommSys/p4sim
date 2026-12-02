@@ -74,7 +74,7 @@ On Ubuntu 24.04 or 26.04 (also in WSL2):
 sudo apt update && sudo apt install -y git
 mkdir -p ~/workdir && cd ~/workdir
 git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
-git clone https://github.com/HapCommSys/p4sim.git ns3.39/contrib/p4sim
+git clone https://github.com/RoboNets-Dresden/p4sim.git ns3.39/contrib/p4sim
 ns3.39/contrib/p4sim/install.sh
 ```
 
@@ -83,7 +83,7 @@ ns3.39/contrib/p4sim/install.sh
 ### Docker
 
 ```bash
-git clone https://github.com/HapCommSys/p4sim.git && cd p4sim
+git clone https://github.com/RoboNets-Dresden/p4sim.git && cd p4sim
 docker build -t p4sim .
 docker run --rm p4sim ./ns3 run p4-v1model-ipv4-forwarding
 ```

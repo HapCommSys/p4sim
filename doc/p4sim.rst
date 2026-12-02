@@ -197,7 +197,7 @@ The quickest way is ``install.sh`` in ``contrib/p4sim``: on Ubuntu 24.04 or
 |ns3| with P4sim::
 
   git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
-  git clone https://github.com/HapCommSys/p4sim.git ns3.39/contrib/p4sim
+  git clone https://github.com/RoboNets-Dresden/p4sim.git ns3.39/contrib/p4sim
   ns3.39/contrib/p4sim/install.sh
 
 Otherwise:
