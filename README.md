@@ -41,7 +41,7 @@ A `P4SwitchNetDevice` runs a P4 program on BMv2 inside the simulation. The figur
 
 The figure is an editable draw.io SVG: open [doc/figures/p4sim-architecture.drawio.svg](doc/figures/p4sim-architecture.drawio.svg) in [draw.io](https://www.drawio.com/) to change it.
 
-Branches: `main` holds P4sim 2.0, which added the switched-Ethernet ports, the event-driven egress (v1model, PSA and PNA), the traffic manager and `PipelineDelay`. `main-deprecated` keeps the 1.x line (v1.0.0 and its later fixes, bridge ports only); it gets no more changes.
+Branches: `main` holds P4sim 2.x; version 2.0 added the switched-Ethernet ports, the event-driven egress (v1model, PSA and PNA), the traffic manager and `PipelineDelay`. `main-deprecated` keeps the 1.x line (v1.0.0 and its later fixes, bridge ports only); it gets no more changes.
 
 ### Publications
 
@@ -131,7 +131,7 @@ The P4 program and its flow tables define the forwarding; the P4 program sees ev
 | `QueueBufferSize` | Each output queue, in packets: per port and priority (v1model, PSA), or per port (PNA) |
 | `TransferBufferSize` | Frames a port holds after the egress pipeline, besides the one it sends (the hardware port queue); 0 (default) = none. v1model and PSA, not with `EnableVoqFabric` |
 | `EnableVoqFabric` | v1model: use the VOQ + fabric traffic manager instead of the output queues ([doc/traffic-manager.md](doc/traffic-manager.md)) |
-| `QueueScheduler` | v1model: the output queues and the scheduler that picks the next packet of a port, by type and attributes; default `ns3::P4StrictPriorityScheduler`, eight priority queues per port as in BMv2; `ns3::P4PifoScheduler`, one PIFO per port that sends the smallest rank first, a rank that the P4 program computes; `ns3::P4PifoTreeScheduler`, a PIFO tree per port for hierarchical scheduling and shaping ([doc/switch.md](doc/switch.md#queue-schedulers)) |
+| `QueueScheduler` | v1model: the output queues and the scheduler that picks the next packet of a port, by type and attributes; default `ns3::P4StrictPriorityScheduler`, eight priority queues per port as in BMv2; `ns3::P4PifoScheduler`, one PIFO per port that sends the smallest rank first, a rank that the P4 program computes; `ns3::P4PifoTreeScheduler`, a PIFO tree per port for hierarchical scheduling and shaping, with a token bucket and a backlog limit per node (`NodeRates`, `NodeLimits`) ([doc/switch.md](doc/switch.md#queue-schedulers)) |
 | `EnableSwap` | Allow swapping the P4 program at run time (`load_new_config` and `swap_configs` of the runtime CLI, or `P4Controller`). The swap waits until the switch holds no packet (PNA: except those in its output queues) |
 | `BmLogLevel` | Level of the BMv2 pipeline log in `/tmp/bmv2-<thrift port>-pipeline.log.txt`, `trace` to `off`. `off` (default) writes none; `trace` logs every step of every packet, which helps to debug a P4 program but slows the simulation down |
 | `ThriftPort` | Thrift port of the runtime CLI; its server starts with `StartThriftServer` or when a runtime CLI first runs on the switch. 0 (default) picks the first free port from `$P4SIM_THRIFT_PORT_BASE` (9090), so simulations can run in parallel |
@@ -264,4 +264,4 @@ P4sim builds on ns-3, which is licensed under GPL-2.0-only, and on BMv2 (Apache 
 ## Maintainers & Contributors
 
 - **Maintainers**: [Mingyu Ma](mailto:mingyu.ma@tu-dresden.de)
-- **Contributors**: Thanks to [GSoC 2025 & 2026](https://summerofcode.withgoogle.com/) with [Davide](mailto:d.scano89@gmail.com) support and contributor [Vineet](https://github.com/Vineet1101).
+- **Contributors**: Thanks to [GSoC 2025 & 2026](https://summerofcode.withgoogle.com/) and [Davide](mailto:d.scano89@gmail.com) for their support, and to the contributor [Vineet](https://github.com/Vineet1101).
