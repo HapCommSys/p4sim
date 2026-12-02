@@ -22,7 +22,7 @@ On Ubuntu 24.04 or 26.04, natively or in WSL2:
 sudo apt update && sudo apt install -y git
 mkdir -p ~/workdir && cd ~/workdir
 git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
-git clone https://github.com/HapCommSys/p4sim.git ns3.39/contrib/p4sim
+git clone https://github.com/RoboNets-Dresden/p4sim.git ns3.39/contrib/p4sim
 ns3.39/contrib/p4sim/install.sh
 ```
 
@@ -157,7 +157,7 @@ environment back to you, as the tutorials' script does.
 cd ~/workdir
 git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
 cd ns3.39/contrib
-git clone https://github.com/HapCommSys/p4sim.git
+git clone https://github.com/RoboNets-Dresden/p4sim.git
 cd p4sim
 sudo ./set_pkg_config_env.sh
 ```
@@ -264,5 +264,5 @@ std::string topoInput        = p4SrcDir + "/topo.txt";
 ## Feedback
 
 For problems or suggestions, open an issue on
-[GitHub](https://github.com/HapCommSys/p4sim/issues) or contact the maintainer,
+[GitHub](https://github.com/RoboNets-Dresden/p4sim/issues) or contact the maintainer,
 mingyu.ma@tu-dresden.de.

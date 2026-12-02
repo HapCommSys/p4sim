@@ -17,7 +17,7 @@
 # Run it from its place in an ns-3 tree, as a normal user; it asks for sudo:
 #
 #   git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
-#   git clone https://github.com/HapCommSys/p4sim.git ns3.39/contrib/p4sim
+#   git clone https://github.com/RoboNets-Dresden/p4sim.git ns3.39/contrib/p4sim
 #   ns3.39/contrib/p4sim/install.sh
 #
 #   install.sh [step ...]  steps: apt bmv2 ns3 test; without a step it runs all

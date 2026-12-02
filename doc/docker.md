@@ -9,7 +9,7 @@ To install P4sim on the host itself, see the quick installation in
 ## Build
 
 ```bash
-git clone https://github.com/HapCommSys/p4sim.git
+git clone https://github.com/RoboNets-Dresden/p4sim.git
 cd p4sim
 docker build -t p4sim .
 ```

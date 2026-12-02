@@ -86,6 +86,8 @@ number is the order in which the ports are added.
    packet by ``PipelineDelay`` (0 by default).
 3. The packets then wait in output queues of ``QueueBufferSize`` packets: one
    per port and priority (v1model, PSA) or one per port (PNA).  On v1model,
+   ``QueueScheduler`` can replace the priority queues of a port with a PIFO or
+   a PIFO tree, whose ranks the P4 program computes (``doc/switch.md``), and
    ``EnableVoqFabric`` replaces the output queues with a traffic manager of
    virtual output queues and a fabric scheduler (``P4TrafficManager``).
 4. A port takes its next packet when its device reports that the previous frame
@@ -123,7 +125,9 @@ The main classes are:
   ``P4PointToPointHelper``, ``P4TopologyReaderHelper``,
   ``BuildNetworkFromTopology()`` (``p4-net-builder.h``), ``BuildFlowtableHelper``.
 * **Utilities** -- ``format-utils`` (paths of the P4 files, conversions),
-  the input buffer and output queues (``p4-queue.h``), ``P4TrafficManager``,
+  the input buffer and output queues (``p4-queue.h``), the queue schedulers
+  (``P4StrictPriorityScheduler``, ``P4PifoScheduler``,
+  ``P4PifoTreeScheduler``), ``P4TrafficManager``,
   ``FattreeTopoHelper``.
 
 ``doc/switch.md`` describes the switched-Ethernet devices and their timing, and
@@ -197,7 +201,7 @@ The quickest way is ``install.sh`` in ``contrib/p4sim``: on Ubuntu 24.04 or
 |ns3| with P4sim::
 
   git clone --depth 1 -b ns-3.39 https://github.com/nsnam/ns-3-dev-git.git ns3.39
-  git clone https://github.com/HapCommSys/p4sim.git ns3.39/contrib/p4sim
+  git clone https://github.com/RoboNets-Dresden/p4sim.git ns3.39/contrib/p4sim
   ns3.39/contrib/p4sim/install.sh
 
 Otherwise:
@@ -307,6 +311,9 @@ Attributes of ``ns3::P4SwitchNetDevice``:
    * - ``EnableVoqFabric``
      - false
      - V1model: use the VOQ + fabric traffic manager instead of the output queues
+   * - ``QueueScheduler``
+     - ``ns3::P4StrictPriorityScheduler``
+     - V1model: the output queues and the scheduler of each port, by type and attributes; ``ns3::P4PifoScheduler`` (a PIFO per port) or ``ns3::P4PifoTreeScheduler`` (a PIFO tree per port) instead of the eight strict-priority queues (``doc/switch.md``)
    * - ``BmLogLevel``
      - off
      - Level of the BMv2 pipeline log in ``/tmp/bmv2-<thrift port>-pipeline.log.txt``; ``off`` writes none, ``trace`` logs every packet and is slower
@@ -316,6 +323,15 @@ Attributes of ``ns3::P4SwitchNetDevice``:
    * - ``EnableSwap``
      - false
      - Swapping the P4 program at run time; the swap waits until the switch holds no packet (PNA: except those in its output queues)
+   * - ``TargetProfile``
+     - empty
+     - A target profile (``tofino-like``, ``cut-through-reference`` or a JSON file, ``doc/latency-model.md``): the latency of each packet instead of ``PipelineDelay``, and the forwarding mode and limits of the target
+   * - ``LearningTable``, ``LearningAction``
+     - empty
+     - A table that the switch fills from the program's digests, and the action of its entries, with the limits of the target profile
+   * - ``ControlPlaneDelay``
+     - -1 ns
+     - Time from a digest to its entry in ``LearningTable`` when the target learns through the control plane; negative: the target profile's value
    * - ``Mtu``
      - 1500
      - Maximum transmission unit
