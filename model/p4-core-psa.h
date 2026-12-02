@@ -64,17 +64,15 @@ class P4CorePsa : public P4SwitchCore
     // ---- Event-driven scheduler ----
 
     /**
-     * @brief Attempt to dequeue and process one packet from the egress buffer.
+     * @brief Attempt to dequeue and process one packet from the output queues.
      *
      * Invoked when a packet is enqueued into a previously-empty queue
      * (via ScheduleEgressIfNeeded()) or when port transmission completes
-     * (via PortTxComplete()).  If no packet is currently eligible based on
-     * its rate-limit timestamp, the next eligible time is computed and a
-     * new event is scheduled at that time.
+     * (via PortTxComplete()).  If the queue scheduler has no packet that may
+     * leave now (rate limits, shaping), an event is scheduled at the time it
+     * names (P4QueueScheduler::GetNextDequeueTime()).
      *
-     * @param port  Egress port to dequeue from.  Pass UINT32_MAX to let the
-     *              scheduler pick the next eligible port (used by the legacy
-     *              HandleEgressPipeline wrapper).
+     * @param port  Egress port to dequeue from.
      */
     void EventDrivenEgressDequeue(uint32_t port);
 
@@ -138,24 +136,8 @@ class P4CorePsa : public P4SwitchCore
      */
     void AddThriftServices() override;
 
-    struct EgressThreadMapper
-    {
-        explicit EgressThreadMapper(size_t nb_threads)
-            : nb_threads(nb_threads)
-        {
-        }
-
-        size_t operator()(size_t egress_port) const
-        {
-            return egress_port % nb_threads;
-        }
-
-        size_t nb_threads;
-    };
-
   private:
     static constexpr uint32_t PSA_PORT_RECIRCULATE = 0xfffffffa;
-    static constexpr size_t nb_egress_threads = 1u; // 4u default
     uint64_t m_packetId;
     uint64_t m_switchRate; //!< Packet rate of the whole pipeline (pps), 0 = no limit
     size_t m_nbQueuesPerPort;
@@ -168,9 +150,9 @@ class P4CorePsa : public P4SwitchCore
      */
     bool AdmitToIngress(std::unique_ptr<bm::Packet>&& packet);
 
-    // Buffers
+    // Buffers; the output queues are those of the queue scheduler
+    // (P4SwitchCore::SetQueueScheduler())
     bm::Queue<std::unique_ptr<bm::Packet>> input_buffer;
-    NSQueueingLogicPriRL<std::unique_ptr<bm::Packet>, EgressThreadMapper> egress_buffer;
     bm::Queue<std::unique_ptr<bm::Packet>> output_buffer;
 
     // ---- Event-driven scheduler state ----

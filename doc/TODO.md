@@ -79,9 +79,13 @@ line (bridge ports only, the old timing model) and gets no more changes.
     process) does not know the meter externs; `P4RuntimeApi` and `P4Controller`
     do.
 - **Queue schedulers** (`QueueScheduler`, [switch.md](switch.md#queue-schedulers)):
-  v1model only. PSA keeps its own copy of the strict-priority queues
-  (`P4CorePsa::egress_buffer`); proposal: give it a `P4QueueScheduler` too. The
-  VOQ + fabric traffic manager is a path of its own and stays apart.
+  v1model and PSA switches. The PNA NIC and the pipeline core keep queues of
+  their own, and the VOQ + fabric traffic manager is a path of its own and stays
+  apart. PSA could map `class_of_service` to a queue (psa_switch does not).
+  - `GetQueueScheduler()` hands out a `Ptr`: one kept after the switch is
+    destroyed keeps the packets still queued, and their destructor reaches the
+    destroyed switch (BMv2's `Packet` returns its PHV there). The core should
+    empty the queues when it is destroyed; this needs a way to clear a scheduler.
   - PIFO trees (`ns3::P4PifoTreeScheduler`) schedule (`p4-pifo-hpfq`) and shape
     (token buckets and backlog limits per node, `NodeRates` and `NodeLimits`,
     `p4-pifo-shaping`; times from the program, `ShapingFields`). Open: an

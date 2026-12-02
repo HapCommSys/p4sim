@@ -48,7 +48,8 @@ namespace ns3
  * at least as long as the one below it. The port stays idle while all its
  * packets wait (non-work-conserving), and the switch wakes it when the next one
  * may leave. The times are in the switch's clock (ns, as
- * ingress_global_timestamp), so the ingress computes them, for example to pace
+ * ingress_global_timestamp; PSA: ingress_timestamp), so the ingress computes
+ * them, for example to pace
  * each flow (doc/switch.md); a fixed rate per node needs no P4 code (NodeRates,
  * below). A reference names a node, not a
  * packet: a packet of a shaped class without a time lets one of the class's
@@ -65,7 +66,7 @@ namespace ns3
  * node's limit caps the packets in its subtree; more are dropped when they
  * arrive. With ShapingFields too, an element waits for the P4 program's time,
  * then for the bucket. The buckets count the frame's bytes as they entered the
- * switch (packet_length). A reference names a node: a bucket counts the bytes
+ * switch (packet_length in v1model). A reference names a node: a bucket counts the bytes
  * of the packet whose reference it holds, so it counts the bytes that leave
  * exactly when the node sends its packets in their order of arrival and its
  * references reach the bucket in that order too (no ShapingFields time holds

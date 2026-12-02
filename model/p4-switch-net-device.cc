@@ -244,13 +244,13 @@ P4SwitchNetDevice::GetTypeId()
 
             .AddAttribute(
                 "QueueScheduler",
-                "The output queues of a v1model switch and the scheduler that picks the next "
-                "packet of a port: a P4QueueScheduler, by its type and its attributes, "
+                "The output queues of a v1model or PSA switch and the scheduler that picks the "
+                "next packet of a port: a P4QueueScheduler, by its type and its attributes, "
                 "\"ns3::<type>[<attribute>=<value>|...]\". The default, "
                 "ns3::P4StrictPriorityScheduler, has 8 queues per port, served in strict "
-                "priority by standard_metadata.priority, as BMv2's simple_switch. Another "
-                "scheduler works with v1model only, not with EnableVoqFabric "
-                "(doc/switch.md).",
+                "priority, as BMv2's simple_switch (PSA: psa_switch with priority queues). "
+                "Another scheduler works with v1model and PSA switches, not with "
+                "EnableVoqFabric (doc/switch.md).",
                 ObjectFactoryValue(ObjectFactory("ns3::P4StrictPriorityScheduler")),
                 MakeObjectFactoryAccessor(&P4SwitchNetDevice::m_queueScheduler),
                 MakeObjectFactoryChecker())
@@ -466,15 +466,16 @@ P4SwitchNetDevice::DoInitialize()
                                                         << m_portChannels.size() << ") on node "
                                                         << (m_node ? m_node->GetId() : 0));
 
-    // Another queue scheduler than the default replaces the output queues of v1model
+    // Another queue scheduler than the default replaces the output queues of
+    // v1model and PSA; the PNA NIC and the pipeline core have queues of their own
     const TypeId schedulerType = m_queueScheduler.GetTypeId();
     if (schedulerType != P4StrictPriorityScheduler::GetTypeId())
     {
         NS_ABORT_MSG_IF(!schedulerType.IsChildOf(P4QueueScheduler::GetTypeId()),
                         "QueueScheduler " << schedulerType.GetName() << " is no P4QueueScheduler");
-        NS_ABORT_MSG_IF(m_switchArch != P4SWITCH_ARCH_V1MODEL,
+        NS_ABORT_MSG_IF(m_switchArch != P4SWITCH_ARCH_V1MODEL && m_switchArch != P4SWITCH_ARCH_PSA,
                         "QueueScheduler " << schedulerType.GetName()
-                                          << " works with v1model switches only");
+                                          << " works with v1model and PSA switches only");
         NS_ABORT_MSG_IF(m_enableVoqFabric,
                         "QueueScheduler " << schedulerType.GetName()
                                           << " does not work with EnableVoqFabric");
@@ -515,6 +516,8 @@ P4SwitchNetDevice::DoInitialize()
                                                   m_InputBufferSizeLow,
                                                   m_queueBufferSize);
         ConfigureCore(*m_psaSwitch);
+        // Before the flow table, which may set queue depths and rates
+        m_psaSwitch->SetQueueScheduler(m_queueScheduler.Create<P4QueueScheduler>());
         m_psaSwitch->InitializeSwitchFromP4Json(m_jsonPath);
         m_psaSwitch->LoadFlowTableToSwitch(m_flowTablePath);
         SetPortTxDoneCallback(MakeCallback(&P4CorePsa::PortTxComplete, m_psaSwitch.get()));

@@ -594,8 +594,8 @@ class P4SwitchNetDevice : public NetDevice
     /// DoInitialize() before start_and_return_().
     bool m_enableVoqFabric{false};
 
-    /// "QueueScheduler" attribute: the type and attributes of the v1model output
-    /// queues (a P4QueueScheduler), created in DoInitialize()
+    /// "QueueScheduler" attribute: the type and attributes of the output queues of
+    /// a v1model or PSA switch (a P4QueueScheduler), created in DoInitialize()
     ObjectFactory m_queueScheduler;
 
     // -----------------------------------------------------------------------

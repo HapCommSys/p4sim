@@ -105,8 +105,9 @@ P4PifoTreeScheduler::GetTypeId()
                           "packet in its leaf, a reference to the child on its path above) "
                           "enters its node no earlier, so a node is not scheduled before "
                           "then. In the switch's clock, nanoseconds as "
-                          "ingress_global_timestamp; a time not after the packet's arrival "
-                          "in the queues (0 too) does not hold it. Empty: no shaping.",
+                          "ingress_global_timestamp (PSA: ingress_timestamp); a time not "
+                          "after the packet's arrival in the queues (0 too) does not hold "
+                          "it. Empty: no shaping.",
                           StringValue(""),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_shapingFieldsText),
                           MakeStringChecker())
@@ -122,8 +123,8 @@ P4PifoTreeScheduler::GetTypeId()
                           "holds over time, and exactly at the output when the node has "
                           "priority. The root's rate shapes the port: it sends a packet once "
                           "the root's bucket holds its bytes. The bytes are those of the frame "
-                          "as it entered the switch (packet_length). Each port's tree has its "
-                          "own buckets. Empty: none.",
+                          "as it entered the switch (packet_length in v1model). Each port's "
+                          "tree has its own buckets. Empty: none.",
                           StringValue(""),
                           MakeStringAccessor(&P4PifoTreeScheduler::m_nodeRatesText),
                           MakeStringChecker())
