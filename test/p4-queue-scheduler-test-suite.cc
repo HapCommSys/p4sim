@@ -39,6 +39,10 @@
  *   nothing else to send; a paced tree "root" spaces its frames; a shaped class
  *   with priority leaves at its times; shaping fields with no delays change
  *   nothing.
+ * - Token buckets and limits (NodeRates, NodeLimits): PifoTree by hand and
+ *   against a plain reference with buckets and limits; in the switch, frames
+ *   leave at the rate of their bytes, a burst at once, limits drop and count,
+ *   and the root's rate shapes the port.
  */
 
 #include "ns3/core-module.h"
@@ -473,6 +477,369 @@ class NaiveTree
     std::vector<std::vector<Element>> m_nodes; ///< by node
     size_t m_capacity;                         ///< items at most
     size_t m_size{0};                          ///< items in the tree
+    uint64_t m_arrivals{0};                    ///< items pushed so far
+};
+
+/// Bits per byte x nanoseconds per second
+const uint64_t BYTE_NS = 8000000000;
+
+/**
+ * The reference of the token buckets and limits: a PIFO tree done the plain
+ * way, each node a list of the elements that have entered it, and a list of the
+ * elements on their way up, of which the one with the smallest (time, arrival)
+ * is found by a linear search and goes on: it waits for its level's time, then
+ * for the bucket of the node below (GCRA in the form of a debt: the bits that
+ * the bucket still lacks to be full), then enters, and so on up. The items of a
+ * subtree are counted from the leaves, not kept.
+ */
+class NaiveShapedTree
+{
+  public:
+    /// \param shape the shape
+    /// \param capacity the items it holds at most
+    NaiveShapedTree(const PifoTreeShape& shape, size_t capacity)
+        : m_shape(shape),
+          m_nodes(shape.GetNodes()),
+          m_info(shape.GetNodes()),
+          m_capacity(capacity)
+    {
+    }
+
+    /// \param node a node
+    /// \param rate bit/s
+    /// \param burst bytes
+    void SetRate(uint32_t node, uint64_t rate, uint64_t burst)
+    {
+        m_info[node].rate = rate;
+        m_info[node].burst = burst;
+    }
+
+    /// \param node a node
+    /// \param items the most items in its subtree
+    void SetLimit(uint32_t node, size_t items)
+    {
+        m_info[node].limit = items;
+    }
+
+    /// \param leaf the leaf
+    /// \param ranks the ranks by level
+    /// \param item the item
+    /// \param times the shaping times by level
+    /// \param now the time
+    /// \param bytes the item's size
+    /// \return false if dropped or the leaf does not exist
+    bool Push(uint32_t leaf,
+              const TreeRanks& ranks,
+              int item,
+              const TreeTimes& times,
+              uint64_t now,
+              uint64_t bytes)
+    {
+        if (leaf >= m_shape.GetLeaves())
+        {
+            return false;
+        }
+        Run(now);
+        auto node = static_cast<int>(m_shape.GetLeafNode(leaf));
+        for (int n = node; n >= 0; n = m_shape.GetNode(n).parent)
+        {
+            if (Items(n) >= m_info[n].limit)
+            {
+                m_info[n].drops++;
+                m_drops++;
+                return false;
+            }
+        }
+        if (Items(0) >= m_capacity)
+        {
+            m_drops++;
+            return false;
+        }
+        Element e{m_arrivals++, node, -1, false, ranks, times, bytes, item, now};
+        uint64_t time = times[m_shape.GetNode(node).depth];
+        if (time > now)
+        {
+            e.time = time;
+            m_way.push_back(e);
+        }
+        else
+        {
+            Up(e, now);
+        }
+        return true;
+    }
+
+    /// \param item gets the item
+    /// \param leaf gets its leaf
+    /// \param popped gets the rank that each level gave out
+    /// \param now the time
+    /// \return false if nothing may leave
+    bool Pop(int* item, uint32_t* leaf, TreeRanks* popped, uint64_t now)
+    {
+        Run(now);
+        if (m_nodes[0].empty() || (m_info[0].rate > 0 && RootTime(now) > now))
+        {
+            return false;
+        }
+        if (m_info[0].rate > 0)
+        {
+            Bucket(0, now, Head().bytes);
+        }
+        int node = 0;
+        while (true)
+        {
+            std::vector<Element>& v = m_nodes[node];
+            auto best =
+                std::min_element(v.begin(), v.end(), [&](const Element& a, const Element& b) {
+                    return std::tie(a.ranks[Depth(node)], a.arrival) <
+                           std::tie(b.ranks[Depth(node)], b.arrival);
+                });
+            NS_ABORT_MSG_IF(best == v.end(), "NaiveShapedTree: a reference to an empty node");
+            Element e = *best;
+            v.erase(best);
+            (*popped)[Depth(node)] = e.ranks[Depth(node)];
+            if (m_shape.GetNode(node).leaf >= 0)
+            {
+                *item = e.item;
+                *leaf = static_cast<uint32_t>(m_shape.GetNode(node).leaf);
+                return true;
+            }
+            node = e.child;
+        }
+    }
+
+    /// \param now the time
+    /// \return now if an item may leave, else the earliest time at which the
+    ///         root may: its bucket's time, or that of an element on its way
+    ///         up with the times of the levels above, and with a burst at the
+    ///         root the next time an element moves; PifoTree's NEVER if empty
+    uint64_t NextDequeueTime(uint64_t now)
+    {
+        Run(now);
+        uint64_t next = PifoTree<int>::NEVER;
+        for (const Element& e : m_way)
+        {
+            uint64_t bound = e.time;
+            for (uint32_t d = 0; d < Depth(e.node); d++)
+            {
+                bound = std::max(bound, e.times[d]);
+            }
+            next = std::min(next, bound);
+        }
+        if (!m_nodes[0].empty())
+        {
+            next = std::min(next, m_info[0].rate > 0 ? RootTime(now) : now);
+            // With a burst, the root's time depends on the next item, which an
+            // element on its way may change without reaching the root
+            for (const Element& e : m_way)
+            {
+                next = m_info[0].rate > 0 && m_info[0].burst > 0 ? std::min(next, e.time) : next;
+            }
+        }
+        return next;
+    }
+
+    /// \param leaf a leaf
+    /// \return the items in it, the waiting ones too
+    size_t LeafSize(uint32_t leaf) const
+    {
+        return Items(static_cast<int>(m_shape.GetLeafNode(leaf)));
+    }
+
+    /// \return the drops: limits and the full tree
+    uint64_t GetDrops() const
+    {
+        return m_drops;
+    }
+
+    /// \param node a node
+    /// \return the drops for its limit
+    uint64_t GetLimitDrops(uint32_t node) const
+    {
+        return m_info[node].drops;
+    }
+
+  private:
+    /// An element in a node, or on its way up
+    struct Element
+    {
+        uint64_t arrival; ///< the place in the order of arrival
+        int node;         ///< the node it is in, or enters
+        int child;        ///< the child it names; -1 for an item
+        bool bucket;      ///< on its way: it has yet to pass the bucket of child
+        TreeRanks ranks;  ///< the item's ranks
+        TreeTimes times;  ///< the item's times
+        uint64_t bytes;   ///< the item's size
+        int item;         ///< the item
+        uint64_t time;    ///< on its way: when it goes on
+    };
+
+    /// A node's limit and bucket
+    struct Info
+    {
+        size_t limit{SIZE_MAX}; ///< items at most
+        uint64_t drops{0};      ///< dropped for the limit
+        uint64_t rate{0};       ///< bit/s
+        uint64_t burst{0};      ///< bytes
+        __uint128_t full{0};    ///< ns x rate: when the bucket is full again
+    };
+
+    /// \param node a node
+    /// \return its depth
+    uint32_t Depth(int node) const
+    {
+        return m_shape.GetNode(static_cast<uint32_t>(node)).depth;
+    }
+
+    /// \param node a node
+    /// \return the items in its subtree: in the leaves and on their way into them
+    size_t Items(int node) const
+    {
+        size_t items = 0;
+        for (uint32_t leaf = 0; leaf < m_shape.GetLeaves(); leaf++)
+        {
+            auto n = static_cast<int>(m_shape.GetLeafNode(leaf));
+            int l = n;
+            while (n >= 0 && n != node)
+            {
+                n = m_shape.GetNode(n).parent;
+            }
+            if (n == node)
+            {
+                items += m_nodes[l].size();
+                for (const Element& e : m_way)
+                {
+                    items += e.node == l ? 1 : 0;
+                }
+            }
+        }
+        return items;
+    }
+
+    /// \param node a node with a bucket
+    /// \param at when an element reaches it
+    /// \param bytes its item's size
+    /// \return when it passes; the bucket takes the bytes
+    uint64_t Bucket(int node, uint64_t at, uint64_t bytes)
+    {
+        Info& b = m_info[node];
+        __uint128_t now = static_cast<__uint128_t>(at) * b.rate;
+        __uint128_t debt = b.full > now ? b.full - now : 0;
+        __uint128_t need = debt + static_cast<__uint128_t>(bytes) * BYTE_NS;
+        __uint128_t room = static_cast<__uint128_t>(std::max(b.burst, bytes)) * BYTE_NS;
+        uint64_t wait =
+            need > room ? static_cast<uint64_t>((need - room + b.rate - 1) / b.rate) : 0;
+        b.full = std::max(b.full, now) + static_cast<__uint128_t>(bytes) * BYTE_NS;
+        return at + wait;
+    }
+
+    /// \return the item that the root gives out next; the root is not empty
+    const Element& Head() const
+    {
+        int node = 0;
+        while (true)
+        {
+            const std::vector<Element>& v = m_nodes[node];
+            auto best =
+                std::min_element(v.begin(), v.end(), [&](const Element& a, const Element& b) {
+                    return std::tie(a.ranks[Depth(node)], a.arrival) <
+                           std::tie(b.ranks[Depth(node)], b.arrival);
+                });
+            if (best->child < 0)
+            {
+                return *best;
+            }
+            node = best->child;
+        }
+    }
+
+    /// \param now the time
+    /// \return when the root's bucket lets its next item out
+    uint64_t RootTime(uint64_t now)
+    {
+        Info saved = m_info[0];
+        uint64_t time = Bucket(0, now, Head().bytes);
+        m_info[0] = saved;
+        return time;
+    }
+
+    /// Element \p e enters its node at \p now, and the levels above follow
+    void Up(Element e, uint64_t now)
+    {
+        while (true)
+        {
+            m_nodes[e.node].push_back(e);
+            int parent = m_shape.GetNode(e.node).parent;
+            if (parent < 0)
+            {
+                return;
+            }
+            e.child = e.node;
+            e.node = parent;
+            uint64_t time = e.times[Depth(parent)];
+            e.bucket = m_info[e.child].rate > 0;
+            if (time > now)
+            {
+                e.time = time;
+                m_way.push_back(e);
+                return;
+            }
+            if (e.bucket)
+            {
+                e.bucket = false;
+                uint64_t pass = Bucket(e.child, now, e.bytes);
+                if (pass > now)
+                {
+                    e.time = pass;
+                    m_way.push_back(e);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Move the elements on their way whose time is not after \p now
+    void Run(uint64_t now)
+    {
+        while (true)
+        {
+            auto next = m_way.end();
+            for (auto it = m_way.begin(); it != m_way.end(); ++it)
+            {
+                if (it->time <= now &&
+                    (next == m_way.end() ||
+                     std::tie(it->time, it->arrival) < std::tie(next->time, next->arrival)))
+                {
+                    next = it;
+                }
+            }
+            if (next == m_way.end())
+            {
+                return;
+            }
+            Element e = *next;
+            m_way.erase(next);
+            if (e.bucket)
+            {
+                e.bucket = false;
+                uint64_t pass = Bucket(e.child, e.time, e.bytes);
+                if (pass > e.time)
+                {
+                    e.time = pass;
+                    m_way.push_back(e);
+                    continue;
+                }
+            }
+            Up(e, e.time);
+        }
+    }
+
+    PifoTreeShape m_shape;                     ///< the shape
+    std::vector<std::vector<Element>> m_nodes; ///< the elements in each node
+    std::vector<Info> m_info;                  ///< by node
+    std::vector<Element> m_way;                ///< the elements on their way up
+    size_t m_capacity;                         ///< items at most
+    uint64_t m_drops{0};                       ///< drops
     uint64_t m_arrivals{0};                    ///< items pushed so far
 };
 
@@ -1310,7 +1677,7 @@ class PifoTreeShapingTestCase : public TestCase
         PifoTree<int> chain(Shape("root(A(x))"), 10);
         int c = 3;
         chain.Push(0, TreeRanks{0, 0, 0}, c, TreeTimes{30, 0, 50}, 10);
-        NS_TEST_EXPECT_MSG_EQ(chain.Waiting(), 3, "All three levels wait");
+        NS_TEST_EXPECT_MSG_EQ(chain.Waiting(), 1, "The item waits; the levels above follow it");
         NS_TEST_EXPECT_MSG_EQ(chain.NextDequeueTime(10), 50, "Not before the leaf's time");
         NS_TEST_EXPECT_MSG_EQ(chain.Pop(&item, &leaf, &popped, 40), false, "Not at 40");
         NS_TEST_EXPECT_MSG_EQ(chain.CheckInvariant(&why), true, why);
@@ -1912,6 +2279,520 @@ class PifoTreeShapingSchedulerTestCase : public TestCase
 
 /**
  * \ingroup p4sim-tests
+ * PifoTree's token buckets and limits by hand, with items of 100 bytes and a
+ * rate of one byte per ns (8 Gbit/s) unless said otherwise:
+ * - A rate alone (burst 0) spaces the class's references in the root by the
+ *   bytes of the one before: the items leave at 0, 100, 200.
+ * - A burst of 250 bytes lets two items out at once and the third once the
+ *   bucket holds its 100 bytes (50); after an idle time the bucket is full
+ *   again. A burst of 300 bytes lets three out at once.
+ * - Nested rates: a at one byte per ns above a1 at 0.1: a1's backlog waits in
+ *   a1, so a2's item leaves at 100, behind a1's first only.
+ * - The bucket runs after the P4 program's time: an item held until 500 takes
+ *   no bytes before then, so a later one passes at once. If the rate is taken
+ *   away before 500, it passes no bucket.
+ * - The bucket sits in front of the parent: a's references pass it at its
+ *   rate, then wait in the root behind b, which has priority, and leave back
+ *   to back once b is served.
+ * - A limit drops the arriving item and counts it at its node; waiting items
+ *   count; once one left, the next is queued.
+ * - The root's rate spaces the items that Pop() gives out by their own bytes,
+ *   also with a burst.
+ * - With a burst at the root, the root's time depends on the next item: one
+ *   that enters its leaf at 101, while its reference waits until 10000, is
+ *   the next item then and passes at once, so NextDequeueTime() gives 101.
+ */
+class PifoTreeRateTestCase : public TestCase
+{
+  public:
+    PifoTreeRateTestCase()
+        : TestCase("PifoTree token buckets and limits: rates, bursts, nesting, limits, the root")
+    {
+    }
+
+  private:
+    /// \param t a tree
+    /// \param times when to pop, as long as it gives out items
+    /// \return "item@time " of each pop
+    static std::string PopAt(PifoTree<int>& t, const std::vector<uint64_t>& times)
+    {
+        std::ostringstream s;
+        for (uint64_t time : times)
+        {
+            int item = -1;
+            uint32_t leaf = 0;
+            TreeRanks popped{};
+            while (t.Pop(&item, &leaf, &popped, time))
+            {
+                s << item << "@" << time << " ";
+            }
+        }
+        return s.str();
+    }
+
+    /// Push items \p from to \p to into \p leaf of \p t at \p now, rank 0 at every level
+    static void PushItems(PifoTree<int>& t, uint32_t leaf, int from, int to, uint64_t now)
+    {
+        for (int k = from; k <= to; k++)
+        {
+            int item = k;
+            t.Push(leaf, TreeRanks{}, item, TreeTimes{}, now, 100);
+        }
+    }
+
+    void DoRun() override
+    {
+        const uint64_t byte = 8000000000; // bit/s: one byte per ns
+        std::string why;
+        const PifoTreeShape ab = Shape("root(a,b)");
+        const auto a = static_cast<uint32_t>(ab.FindNode("a"));
+        NS_TEST_ASSERT_MSG_EQ(a, 1, "Node a");
+        NS_TEST_EXPECT_MSG_EQ(ab.FindNode("x"), -1, "No node x");
+
+        PifoTree<int> rate(ab, 10);
+        rate.SetRate(a, byte, 0);
+        PushItems(rate, 0, 1, 3, 0);
+        NS_TEST_EXPECT_MSG_EQ(rate.CheckInvariant(&why), true, why);
+        NS_TEST_EXPECT_MSG_EQ(rate.Waiting(), 2, "Two references wait for the bucket");
+        NS_TEST_EXPECT_MSG_EQ(PopAt(rate, {0}), "1@0 ", "The first at once");
+        NS_TEST_EXPECT_MSG_EQ(rate.NextDequeueTime(1), 100, "The next at 100");
+        NS_TEST_EXPECT_MSG_EQ(PopAt(rate, {99, 100, 150, 200}), "2@100 3@200 ", "Every 100 ns");
+        NS_TEST_EXPECT_MSG_EQ(rate.NextDequeueTime(200), PifoTree<int>::NEVER, "Empty");
+
+        PifoTree<int> burst(ab, 10);
+        burst.SetRate(a, byte, 250);
+        PushItems(burst, 0, 1, 4, 0);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(burst, {0, 50, 150}), "1@0 2@0 3@50 4@150 ", "Burst 250");
+        PushItems(burst, 0, 5, 8, 1000);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(burst, {1000, 1050, 1150}),
+                              "5@1000 6@1000 7@1050 8@1150 ",
+                              "Full again after an idle time");
+        PifoTree<int> burst300(ab, 10);
+        burst300.SetRate(a, byte, 300);
+        PushItems(burst300, 0, 1, 4, 0);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(burst300, {0, 100}), "1@0 2@0 3@0 4@100 ", "Burst 300");
+
+        // root 0, a 1, a1 2, a2 3, b 4
+        PifoTree<int> nested(Shape("root(a(a1,a2),b)"), 20);
+        nested.SetRate(1, byte, 0);
+        nested.SetRate(2, byte / 10, 0);
+        PushItems(nested, 0, 1, 5, 0);
+        PushItems(nested, 1, 9, 9, 1);
+        NS_TEST_EXPECT_MSG_EQ(nested.CheckInvariant(&why), true, why);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(nested, {0, 100, 1000, 2000}),
+                              "1@0 9@100 2@1000 3@2000 ",
+                              "a1's backlog does not hold a2");
+        NS_TEST_EXPECT_MSG_EQ(nested.CheckInvariant(&why), true, why);
+
+        PifoTree<int> after(ab, 10);
+        after.SetRate(a, byte, 0);
+        int x = 1;
+        int y = 2;
+        after.Push(0, TreeRanks{0, 5}, x, TreeTimes{500, 0}, 0, 100);
+        after.Push(0, TreeRanks{0, 1}, y, TreeTimes{}, 10, 100);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(after, {10, 499, 500}), "2@10 1@500 ", "The bucket after 500");
+        PifoTree<int> off(ab, 10);
+        off.SetRate(a, byte, 0);
+        off.Push(0, TreeRanks{}, x, TreeTimes{500, 0}, 0, 100);
+        off.SetRate(a, 0, 0);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(off, {500}), "1@500 ", "The rate taken away while it waited");
+
+        PifoTree<int> behind(ab, 10);
+        behind.SetRate(a, byte, 0);
+        int bh[] = {1, 2, 3, 9};
+        for (int k = 0; k < 3; k++)
+        {
+            behind.Push(0, TreeRanks{1, 0}, bh[k], {}, 0, 100);
+        }
+        behind.Push(1, TreeRanks{0, 0}, bh[3], {}, 0, 100);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(behind, {250}),
+                              "9@250 1@250 2@250 3@250 ",
+                              "a's references passed its bucket at 0, 100 and 200 and wait "
+                              "behind b, then leave back to back");
+
+        PifoTree<int> limited(ab, 10);
+        limited.SetRate(a, byte, 0);
+        limited.SetLimit(a, 2);
+        int items[] = {1, 2, 3, 9, 4};
+        NS_TEST_EXPECT_MSG_EQ(limited.Push(0, TreeRanks{}, items[0], {}, 0, 100), true, "1");
+        NS_TEST_EXPECT_MSG_EQ(limited.Push(0, TreeRanks{}, items[1], {}, 0, 100), true, "2");
+        NS_TEST_EXPECT_MSG_EQ(limited.Push(0, TreeRanks{}, items[2], {}, 0, 100), false, "3");
+        NS_TEST_EXPECT_MSG_EQ(limited.Push(1, TreeRanks{1}, items[3], {}, 0, 100), true, "b");
+        NS_TEST_EXPECT_MSG_EQ(limited.GetLimitDrops(a), 1, "a's limit dropped one");
+        NS_TEST_EXPECT_MSG_EQ(limited.GetLimitDrops(0), 0, "The root has no limit");
+        NS_TEST_EXPECT_MSG_EQ(limited.GetDrops(), 1, "All drops");
+        NS_TEST_EXPECT_MSG_EQ(limited.LeafSize(0), 2, "a holds two, one waiting");
+        NS_TEST_EXPECT_MSG_EQ(limited.CheckInvariant(&why), true, why);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(limited, {0}), "1@0 9@0 ", "a first, then b");
+        NS_TEST_EXPECT_MSG_EQ(limited.Push(0, TreeRanks{}, items[4], {}, 0, 100),
+                              true,
+                              "Room again");
+        NS_TEST_EXPECT_MSG_EQ(PopAt(limited, {100, 200}), "2@100 4@200 ", "At a's rate");
+
+        PifoTree<int> port(ab, 10);
+        port.SetRate(0, byte, 0);
+        int p[] = {1, 2, 3};
+        port.Push(0, TreeRanks{0, 0}, p[0], {}, 0, 100);
+        port.Push(0, TreeRanks{0, 0}, p[1], {}, 0, 50);
+        port.Push(1, TreeRanks{1, 0}, p[2], {}, 0, 200);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(port, {0}), "1@0 ", "The first at once");
+        NS_TEST_EXPECT_MSG_EQ(port.NextDequeueTime(0), 100, "The root waits for the bytes of 1");
+        NS_TEST_EXPECT_MSG_EQ(PopAt(port, {100, 149, 150}), "2@100 3@150 ", "Then those of 2");
+        NS_TEST_EXPECT_MSG_EQ(port.NextDequeueTime(150), PifoTree<int>::NEVER, "Empty");
+        PifoTree<int> portBurst(ab, 10);
+        portBurst.SetRate(0, byte, 150);
+        portBurst.Push(0, TreeRanks{0, 0}, p[0], {}, 0, 100);
+        portBurst.Push(0, TreeRanks{0, 0}, p[1], {}, 0, 50);
+        portBurst.Push(1, TreeRanks{1, 0}, p[2], {}, 0, 200);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(portBurst, {0, 150}), "1@0 2@0 3@150 ", "The root's burst");
+
+        PifoTree<int> head(ab, 10);
+        head.SetRate(0, byte, 1500);
+        int h[] = {1, 2, 3};
+        head.Push(0, TreeRanks{0, 0}, h[0], {}, 0, 1500);
+        NS_TEST_EXPECT_MSG_EQ(PopAt(head, {0}), "1@0 ", "The first at once");
+        head.Push(0, TreeRanks{0, 10}, h[1], {}, 0, 1000);
+        NS_TEST_EXPECT_MSG_EQ(head.NextDequeueTime(0), 1000, "2 waits for its 1000 bytes");
+        head.Push(0, TreeRanks{0, 1}, h[2], TreeTimes{10000, 101}, 1, 100);
+        NS_TEST_EXPECT_MSG_EQ(head.NextDequeueTime(1), 101, "3 may be the next item at 101");
+        NS_TEST_EXPECT_MSG_EQ(PopAt(head, {101, 9999, 10000}),
+                              "3@101 2@10000 ",
+                              "3 passes at once; 2 then waits for 3's reference");
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * PifoTree with token buckets and limits against NaiveShapedTree: on four
+ * shapes, ten rounds each of random rates (on about half of the nodes, the root
+ * too: a reference every 1 to 30 ns, bursts of 0 to 3000 bytes), limits (on a
+ * third of the nodes), capacities, and in every other round P4 times; then
+ * random pushes of 1 to 1500 bytes (some to a missing leaf) and pops while the
+ * time goes on by 0 to 3 ns per step, and now and then by up to 5 us: the same
+ * drops, items, leaves and ranks given out, next dequeue times and leaf sizes,
+ * and the invariant after each step. Without the reference, no item leaves
+ * before the next dequeue time of the step before, and a copy of the tree
+ * gives out nothing at a random time between now and the next dequeue time.
+ */
+class PifoTreeRateRandomTestCase : public TestCase
+{
+  public:
+    PifoTreeRateRandomTestCase()
+        : TestCase("PifoTree: random operations with token buckets and limits give what a "
+                   "plain reference gives")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::mt19937_64 rng(44);
+        uint64_t held = 0;       // pops that found items, none of which could leave
+        uint64_t later = 0;      // next dequeue times after now
+        uint64_t limitDrops = 0; // drops for limits
+        uint64_t pops = 0;       // items given out
+        uint64_t waited = 0;     // items given out at a next dequeue time after the step before
+        uint64_t tried = 0;      // pops of a copy before the next dequeue time
+        for (const char* text :
+             {"root", "root(a,b)", "root(a(f0,f1),b)", "r(x(a,b,c),y(d(e,f)),g)"})
+        {
+            PifoTreeShape shape = Shape(text);
+            for (int round = 0; round < 10; round++)
+            {
+                size_t capacity = 1 + rng() % 40;
+                PifoTree<int> tree(shape, capacity);
+                NaiveShapedTree naive(shape, capacity);
+                for (uint32_t n = 0; n < shape.GetNodes(); n++)
+                {
+                    if (rng() % 2)
+                    {
+                        uint64_t rate = 200000000000ULL + rng() % 4000000000000ULL;
+                        uint64_t burst = rng() % 3 ? rng() % 3000 : 0;
+                        tree.SetRate(n, rate, burst);
+                        naive.SetRate(n, rate, burst);
+                    }
+                    if (rng() % 3 == 0)
+                    {
+                        size_t limit = 1 + rng() % 10;
+                        tree.SetLimit(n, limit);
+                        naive.SetLimit(n, limit);
+                    }
+                }
+                uint64_t now = 0;
+                uint64_t promised = PifoTree<int>::NEVER; // the next dequeue time after a step
+                for (int op = 0; op < 2000; op++)
+                {
+                    const uint64_t before = now;
+                    now += rng() % 50 == 0 ? rng() % 5000 : rng() % 4;
+                    if (rng() % 100 < 55)
+                    {
+                        auto leaf = static_cast<uint32_t>(rng() % (shape.GetLeaves() + 1));
+                        TreeRanks ranks{};
+                        for (uint64_t& r : ranks)
+                        {
+                            r = rng() % (round % 4 < 2 ? 5 : 1000);
+                        }
+                        TreeTimes times{};
+                        for (uint64_t& t : times)
+                        {
+                            t = round % 2 && rng() % 2 ? now + rng() % 20 : 0;
+                        }
+                        uint64_t bytes = 1 + rng() % 1500;
+                        int item = op;
+                        bool pushed = tree.Push(leaf, ranks, item, times, now, bytes);
+                        NS_TEST_ASSERT_MSG_EQ(pushed,
+                                              naive.Push(leaf, ranks, op, times, now, bytes),
+                                              text << ", round " << round << ", push " << op);
+                    }
+                    else
+                    {
+                        int a = -1;
+                        int b = -1;
+                        uint32_t leafA = 99;
+                        uint32_t leafB = 99;
+                        TreeRanks poppedA{};
+                        TreeRanks poppedB{};
+                        size_t size = tree.Size();
+                        bool popped = tree.Pop(&a, &leafA, &poppedA, now);
+                        NS_TEST_ASSERT_MSG_EQ(popped,
+                                              naive.Pop(&b, &leafB, &poppedB, now),
+                                              text << ", round " << round << ", pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ(a, b, text << ": the item of pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ(leafA, leafB, text << ": the leaf of pop " << op);
+                        NS_TEST_ASSERT_MSG_EQ((poppedA == poppedB),
+                                              true,
+                                              text << ": the ranks of pop " << op);
+                        held += !popped && size > 0 ? 1 : 0;
+                        pops += popped ? 1 : 0;
+                        // Without the reference: nothing was pushed since the
+                        // last step, so no item leaves before the time it gave
+                        NS_TEST_ASSERT_MSG_EQ((popped && now < promised),
+                                              false,
+                                              text << ", round " << round << ": pop " << op
+                                                   << " at " << now << ", the next dequeue "
+                                                   << "time was " << promised);
+                        waited += popped && promised > before ? 1 : 0;
+                    }
+                    uint64_t next = tree.NextDequeueTime(now);
+                    promised = next;
+                    if (next > now && next != PifoTree<int>::NEVER)
+                    {
+                        // A copy, so that the run goes on as before
+                        PifoTree<int> copy = tree;
+                        const uint64_t at = now + rng() % (next - now);
+                        int item = -1;
+                        uint32_t leaf = 0;
+                        TreeRanks popped{};
+                        NS_TEST_ASSERT_MSG_EQ(copy.Pop(&item, &leaf, &popped, at),
+                                              false,
+                                              text << ", round " << round << ": a pop at " << at
+                                                   << " after " << op
+                                                   << ", before the next dequeue time " << next);
+                        tried++;
+                    }
+                    NS_TEST_ASSERT_MSG_EQ(next,
+                                          naive.NextDequeueTime(now),
+                                          text << ", round " << round << ": the next dequeue "
+                                               << "time after " << op);
+                    later += next > now && next != PifoTree<int>::NEVER ? 1 : 0;
+                    NS_TEST_ASSERT_MSG_EQ(tree.GetDrops(), naive.GetDrops(), text << ": drops");
+                    if (op % 10 == 0)
+                    {
+                        for (uint32_t leaf = 0; leaf < shape.GetLeaves(); leaf++)
+                        {
+                            NS_TEST_ASSERT_MSG_EQ(tree.LeafSize(leaf),
+                                                  naive.LeafSize(leaf),
+                                                  text << ": leaf " << leaf << " after " << op);
+                        }
+                    }
+                    std::string why;
+                    NS_TEST_ASSERT_MSG_EQ(tree.CheckInvariant(&why), true, text << ": " << why);
+                }
+                for (uint32_t n = 0; n < shape.GetNodes(); n++)
+                {
+                    NS_TEST_ASSERT_MSG_EQ(tree.GetLimitDrops(n),
+                                          naive.GetLimitDrops(n),
+                                          text << ", round " << round << ": limit drops " << n);
+                    limitDrops += tree.GetLimitDrops(n);
+                }
+            }
+        }
+        // The case tests something (7515, 24543, 4772, 23934, 3381 and 24543
+        // when written): items held back, next dequeue times after now, drops
+        // for limits, items given out, items given out at a next dequeue time
+        // after the step before, and pops of a copy before the next time
+        NS_TEST_EXPECT_MSG_GT(held, 3000, "Too few pops held back by the buckets");
+        NS_TEST_EXPECT_MSG_GT(later, 10000, "Too few next dequeue times after now");
+        NS_TEST_EXPECT_MSG_GT(limitDrops, 2000, "Too few drops for limits");
+        NS_TEST_EXPECT_MSG_GT(pops, 10000, "Too few items given out");
+        NS_TEST_EXPECT_MSG_GT(waited, 1000, "Too few items given out at a later next time");
+        NS_TEST_EXPECT_MSG_GT(tried, 10000, "Too few pops of a copy before the next time");
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
+ * Token buckets and limits in the switch (NodeRates, NodeLimits; program tree
+ * without delays). As in the shaping case, the switch starts at 1 ms and gets
+ * a burst 2 ms later, frame k with 200 + k bytes of payload: L(k) = 214 + k
+ * bytes, as packet_length counts it, 0.8 us per byte at 10 Mbps and 0.08 us at
+ * the port's 100 Mbps. At the receiver, two frames that left the switch d
+ * apart arrive d + (L(k) - L(k - 1)) x 0.08 us apart.
+ * - Tree root(a,b), a at 10 Mbps: frame 0 of a leaves at once, frame k once
+ *   the bucket holds its bytes, L(k - 1) x 0.8 us after frame k - 1.
+ * - a at 10 Mbps with a burst of 645 bytes (frames 0 to 2): the three leave back
+ *   to back; frame 3 leaves L(3) x 0.8 us after frame 0, frame k > 3 L(k) x 0.8
+ *   us after frame k - 1.
+ * - a at 10 Mbps with a limit of 3: frame 0 leaves at once, 1 to 3 wait, 4 and
+ *   5 are dropped and counted (GetDrops(), GetNodeDrops("a")); a frame to b
+ *   that comes last passes them.
+ * - Tree root at 10 Mbps, frame 0 with the largest rank, then falling ranks:
+ *   frame 0 leaves at once, then the others by rank, each L(previous) x 0.8 us
+ *   after the one before.
+ */
+class PifoTreeRateSchedulerTestCase : public TestCase
+{
+  public:
+    PifoTreeRateSchedulerTestCase()
+        : TestCase("PIFO tree token buckets and limits: frames at their rate, a burst at once, "
+                   "limits drop")
+    {
+    }
+
+  private:
+    /// The drops of a run: all, and those at node a and b
+    struct Drops
+    {
+        uint64_t all; ///< GetDrops()
+        uint64_t a;   ///< GetNodeDrops("a")
+        uint64_t b;   ///< GetNodeDrops("b")
+    };
+
+    /// \param scheduler QueueScheduler
+    /// \param frames the frames of the burst
+    /// \param drops if not null, gets the drops (a tree with nodes a and b)
+    /// \return the frames that arrived
+    std::vector<Arrival> Run(const std::string& scheduler,
+                             const std::vector<TreeFrame>& frames,
+                             Drops* drops = nullptr)
+    {
+        std::vector<Arrival> arrivals;
+        Options o;
+        o.scheduler = scheduler;
+        o.program = "pifo/tree_v1model.json";
+        Network net;
+        Simulator::Schedule(MilliSeconds(1), [&]() {
+            net = BuildNetwork(o, &arrivals);
+            for (uint32_t k = 0; k < frames.size(); k++)
+            {
+                Simulator::Schedule(MilliSeconds(2),
+                                    &SendTreeFrame,
+                                    net.sender,
+                                    net.receiver->GetAddress(),
+                                    200 + k,
+                                    frames[k]);
+            }
+        });
+        Simulator::Stop(MilliSeconds(12));
+        Simulator::Run();
+        if (drops)
+        {
+            Ptr<P4PifoTreeScheduler> tree =
+                DynamicCast<P4PifoTreeScheduler>(net.sw->GetV1ModelCore()->GetQueueScheduler());
+            *drops = {tree->GetDrops(), tree->GetNodeDrops("a"), tree->GetNodeDrops("b")};
+        }
+        Simulator::Destroy();
+        return arrivals;
+    }
+
+    /// \param arrivals the arrivals
+    /// \param k a frame
+    /// \return when frame \p k arrived, in us; -1 if it did not
+    static double ArrivalUs(const std::vector<Arrival>& arrivals, uint32_t k)
+    {
+        for (const Arrival& a : arrivals)
+        {
+            if (a.size - 14 - 200 == k)
+            {
+                return a.time.GetSeconds() * 1e6;
+            }
+        }
+        return -1;
+    }
+
+    void DoRun() override
+    {
+        auto bytes = [](uint32_t k) { return 214.0 + k; };
+        // Frames k and j: the gap at the receiver when they left the switch d us apart
+        auto gap = [&bytes](uint32_t k, uint32_t j, double d) {
+            return d + (bytes(k) - bytes(j)) * 0.08;
+        };
+        std::vector<TreeFrame> six(6, TreeFrame{0, {0, 0, 0}});
+
+        std::vector<Arrival> a =
+            Run("ns3::P4PifoTreeScheduler[Tree=root(a,b)|NodeRates=a:10Mbps]", six);
+        NS_TEST_ASSERT_MSG_EQ(Str(FrameNumbers(a)), "0 1 2 3 4 5 ", "Rate: all, in order");
+        for (uint32_t k = 1; k < 6; k++)
+        {
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, k) - ArrivalUs(a, k - 1),
+                                      gap(k, k - 1, bytes(k - 1) * 0.8),
+                                      0.01,
+                                      "Rate: frame " << k);
+        }
+
+        a = Run("ns3::P4PifoTreeScheduler[Tree=root(a,b)|NodeRates=a:10Mbps:645]", six);
+        NS_TEST_ASSERT_MSG_EQ(Str(FrameNumbers(a)), "0 1 2 3 4 5 ", "Burst: all, in order");
+        for (uint32_t k = 1; k < 3; k++)
+        {
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, k) - ArrivalUs(a, k - 1),
+                                      bytes(k) * 0.08,
+                                      0.01,
+                                      "Burst: frame " << k << " back to back");
+        }
+        NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, 3) - ArrivalUs(a, 0),
+                                  gap(3, 0, bytes(3) * 0.8),
+                                  0.01,
+                                  "Burst: frame 3");
+        for (uint32_t k = 4; k < 6; k++)
+        {
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, k) - ArrivalUs(a, k - 1),
+                                      gap(k, k - 1, bytes(k) * 0.8),
+                                      0.01,
+                                      "Burst: frame " << k);
+        }
+
+        std::vector<TreeFrame> seven = six;
+        seven.push_back(TreeFrame{1, {1, 0, 0}});
+        Drops drops{};
+        a = Run("ns3::P4PifoTreeScheduler[Tree=root(a,b)|NodeRates=a:10Mbps|NodeLimits=a:3]",
+                seven,
+                &drops);
+        NS_TEST_EXPECT_MSG_EQ(Str(FrameNumbers(a)), "0 6 1 2 3 ", "Limit: 4 and 5 dropped");
+        NS_TEST_EXPECT_MSG_EQ(drops.all, 2, "Limit: drops");
+        NS_TEST_EXPECT_MSG_EQ(drops.a, 2, "Limit: drops at a");
+        NS_TEST_EXPECT_MSG_EQ(drops.b, 0, "Limit: none at b");
+
+        std::vector<TreeFrame> ranked;
+        for (uint16_t k = 0; k < 6; k++)
+        {
+            ranked.push_back(TreeFrame{0, {static_cast<uint16_t>(k == 0 ? 9 : 6 - k), 0, 0}});
+        }
+        a = Run("ns3::P4PifoTreeScheduler[Tree=root|NodeRates=root:10Mbps]", ranked);
+        NS_TEST_ASSERT_MSG_EQ(Str(FrameNumbers(a)), "0 5 4 3 2 1 ", "Root: by rank");
+        for (size_t j = 1; j < a.size(); j++)
+        {
+            uint32_t k = FrameNumbers(a)[j];
+            uint32_t before = FrameNumbers(a)[j - 1];
+            NS_TEST_EXPECT_MSG_EQ_TOL(ArrivalUs(a, k) - ArrivalUs(a, before),
+                                      gap(k, before, bytes(before) * 0.8),
+                                      0.01,
+                                      "Root: frame " << k);
+        }
+    }
+};
+
+/**
+ * \ingroup p4sim-tests
  * The queue schedulers of v1model switches
  */
 static class P4QueueSchedulerTestSuite : public TestSuite
@@ -1944,5 +2825,8 @@ static class P4QueueSchedulerTestSuite : public TestSuite
         AddTestCase(new PifoTreeRandomTestCase(true), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeSchedulerTestCase(128, true), P4SIM_TEST_QUICK);
         AddTestCase(new PifoTreeShapingSchedulerTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRateTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRateRandomTestCase(), P4SIM_TEST_QUICK);
+        AddTestCase(new PifoTreeRateSchedulerTestCase(), P4SIM_TEST_QUICK);
     }
 } g_p4QueueSchedulerTestSuite;

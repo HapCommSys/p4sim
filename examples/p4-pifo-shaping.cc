@@ -7,8 +7,8 @@
  */
 
 /**
- * Shaping with a PIFO tree (QueueScheduler ns3::P4PifoTreeScheduler with
- * ShapingFields): strict priority for a class, with a rate limit.
+ * Shaping with a PIFO tree (QueueScheduler ns3::P4PifoTreeScheduler with a
+ * token bucket, NodeRates): strict priority for a class, with a rate limit.
  *
  *   host0 (flow A1, class A) ──1 Gbps──┐
  *                                     ├── P4 switch ──100 Mbps──> host2
@@ -17,23 +17,27 @@
  * Hosts 0 and 1 each send a UDP flow of 80 Mbps to host2 with random times
  * between the packets (Poisson arrivals). After --phase seconds B1 stops; A1
  * goes on for another --phase seconds. Each port of the switch has a PIFO tree
- * root(a,b), and shaping.p4 gives class A priority at the root. The example
- * builds the network twice, side by side in one simulation, with the same
- * packets:
+ * root(a,b), and shaping.p4 gives class A priority at the root; the scheduler
+ * keeps at most 32 packets per class in the queues (NodeLimits=a:32,b:32). The
+ * example builds the network twice, side by side in one simulation, with the
+ * same packets:
  *
  *   priority            no rate limit: A takes what it sends, B the rest
- *   priority + shaping  A is shaped to --limit: the ingress gives each packet
- *                       of A the time from which the root may schedule it, at
- *                       that rate (register shape_cost)
+ *   priority + shaping  A is shaped to --limit by the token bucket of node a
+ *                       (NodeRates=a:<limit>:<burst>): the root schedules A no
+ *                       faster; the P4 program has no rate-limiter code
  *
  * While both send, shaping holds A to the limit and B gets the rest of the
  * port. Without B, A still gets only the limit and the port is idle most of the
  * time: a shaper is not work-conserving, unlike a weight, which would give A
- * the whole port. The rates are those of the Ethernet frames, which the shaper
- * counts.
+ * the whole port. The rates are those of the Ethernet frames, which the bucket
+ * counts. --burst lets that many bytes of A pass at once after an idle time;
+ * it does not change the rates over a window.
  */
 
 #include "pifo-example.h"
+
+#include "ns3/p4-pifo-tree-scheduler.h"
 
 #include <array>
 #include <cmath>
@@ -54,6 +58,9 @@ const uint32_t FLOWS = 2;
 const double PORT_MBPS = 100;
 /// UDP, IPv4 and Ethernet headers of a packet
 const uint32_t HEADER_BYTES = 8 + 20 + 14;
+/// The packets of a class in the queues at most (NodeLimits); the tree's buffer
+/// (QueueBufferSize, 128 packets) holds those of both classes
+const uint32_t CLASS_LIMIT = 32;
 
 /// A network: its name, and whether class A is shaped
 struct Variant
@@ -63,11 +70,6 @@ struct Variant
 };
 
 const Variant VARIANTS[] = {{"priority", false}, {"priority + shaping", true}};
-
-/// The scheduler of both networks: they differ in shaping.p4's register shape_cost
-const RankScheduler SCHEDULER = {"PIFO tree",
-                                 "ns3::P4PifoTreeScheduler[Tree=root(a,b)|ShapingFields=shape0]",
-                                 0};
 
 /// The two measurement windows: [from, to) of each phase
 Time g_window[2][2];
@@ -101,16 +103,23 @@ main(int argc, char* argv[])
     std::string rate = "80Mbps";
     std::string limit = "30Mbps";
     double phase = 1.0;
+    uint32_t burst = 0;
     CommandLine cmd;
     cmd.AddValue("rate", "Data rate of each flow", rate);
     cmd.AddValue("limit", "The rate limit of class A, of its Ethernet frames", limit);
+    cmd.AddValue("burst", "The burst of class A's token bucket, in bytes", burst);
     cmd.AddValue("phase", "Seconds with both flows, then seconds without B1", phase);
     cmd.Parse(argc, argv);
     NS_ABORT_MSG_IF(phase <= 0.3, "--phase must be above 0.3");
     const double limitBps = static_cast<double>(DataRate(limit).GetBitRate());
     NS_ABORT_MSG_IF(limitBps < 1e5, "--limit must be at least 100kbps");
-    // shape_cost: ns per byte x 1024 at the limit
-    const auto cost = static_cast<uint64_t>(std::llround(8e9 * 1024 / limitBps));
+    // The schedulers of the two networks: the same tree and limits, and with
+    // shaping the token bucket of node a
+    const std::string limits =
+        "NodeLimits=a:" + std::to_string(CLASS_LIMIT) + ",b:" + std::to_string(CLASS_LIMIT);
+    const std::string schedulers[] = {"ns3::P4PifoTreeScheduler[Tree=root(a,b)|" + limits + "]",
+                                      "ns3::P4PifoTreeScheduler[Tree=root(a,b)|NodeRates=a:" +
+                                          limit + ":" + std::to_string(burst) + "|" + limits + "]"};
 
     const Time start = Seconds(0.1);
     const Time settle = Seconds(0.2); // after the start and after B1 stops
@@ -142,12 +151,11 @@ main(int argc, char* argv[])
     }
     for (size_t n = 0; n < std::size(VARIANTS); n++)
     {
-        nets.push_back(BuildPifoNetwork("shaping", 3, SCHEDULER, MicroSeconds(1)));
+        const RankScheduler scheduler = {"PIFO tree",
+                                         schedulers[VARIANTS[n].shaped ? 1 : 0].c_str(),
+                                         0};
+        nets.push_back(BuildPifoNetwork("shaping", 3, scheduler, MicroSeconds(1)));
         PifoNetwork& net = nets.back();
-        if (VARIANTS[n].shaped)
-        {
-            WriteP4Register(net.sw, "shape_cost", 0, cost);
-        }
         for (uint32_t f = 0; f < FLOWS; f++)
         {
             uint16_t port = 5000 + f;
@@ -218,17 +226,22 @@ main(int argc, char* argv[])
         }
         std::cout << "\n";
     }
-    std::cout << "\nDropped in the ingress for the class limit (A, B):";
+    std::cout << "\nDropped for the class limit of " << CLASS_LIMIT << " packets (A, B):";
+    std::vector<uint64_t> limitDrops;
     for (size_t n = 0; n < nets.size(); n++)
     {
-        std::cout << (n ? ";" : "") << " " << VARIANTS[n].name << " "
-                  << ReadP4Register(nets[n].sw, "limit_drops", 0) << ", "
-                  << ReadP4Register(nets[n].sw, "limit_drops", 1);
+        Ptr<P4PifoTreeScheduler> tree =
+            DynamicCast<P4PifoTreeScheduler>(nets[n].sw->GetV1ModelCore()->GetQueueScheduler());
+        uint64_t a = tree->GetNodeDrops("a");
+        uint64_t b = tree->GetNodeDrops("b");
+        limitDrops.push_back(a + b);
+        std::cout << (n ? ";" : "") << " " << VARIANTS[n].name << " " << a << ", " << b;
     }
     std::cout << "\nDropped by the full queues: ";
     for (size_t n = 0; n < nets.size(); n++)
     {
-        std::cout << (n ? ", " : "") << VARIANTS[n].name << " " << QueueDrops(nets[n]);
+        std::cout << (n ? ", " : "") << VARIANTS[n].name << " "
+                  << QueueDrops(nets[n]) - limitDrops[n];
     }
     std::cout << "\n";
     Simulator::Destroy();

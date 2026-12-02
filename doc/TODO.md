@@ -83,12 +83,18 @@ line (bridge ports only, the old timing model) and gets no more changes.
   (`P4CorePsa::egress_buffer`); proposal: give it a `P4QueueScheduler` too. The
   VOQ + fabric traffic manager is a path of its own and stays apart.
   - PIFO trees (`ns3::P4PifoTreeScheduler`) schedule (`p4-pifo-hpfq`) and shape
-    (`ShapingFields`, `p4-pifo-shaping`: a rate limit per class). Open: an
+    (token buckets and backlog limits per node, `NodeRates` and `NodeLimits`,
+    `p4-pifo-shaping`; times from the program, `ShapingFields`). Open: an
     example of a minimum rate (in the PIFO paper a scheduling transaction, no
     shaping: the class's rank says whether it is still below its rate, from a
-    token bucket in the ingress); the transactions of
-    the parent at the time a shaped element comes out, as in the PIFO paper
-    (here all ranks come from the ingress). Not planned: a P4 program per node
+    token bucket in the ingress); the scheduling transactions of the parent at
+    the time a shaped element comes out, as in the PIFO paper (here the ranks
+    and times come from the ingress; only the built-in buckets run then);
+    buckets and limits per port, and changing them at run time (a command or
+    an API); a bucket below the root that holds its node's packets at the
+    output, as Linux `tbf` (now it holds the node's references in front of
+    the parent, which may send those that wait there back to back). Not
+    planned: a P4 program per node
     that runs at enqueue and dequeue (as PIFO-TM), one tree shape per port,
     changing the tree at run time, and dropping the largest rank in a full tree
     (it would have to remove a reference at every level). The rank examples

@@ -863,6 +863,7 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     P4QueueMetadata meta;
     meta.priority = p.priority.Exists() ? p.priority.In(phv).get<uint32_t>() : 0u;
     meta.timestamp = GetTimeStamp();
+    meta.bytes = static_cast<uint32_t>(packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
     for (size_t i = 0; i < p.inputFields.size(); i++)
     {
         if (p.inputFields[i].Exists())

@@ -183,7 +183,7 @@ A switch has two kinds of port, which can be mixed. The port number is the order
 | `p4-pifo-stfq` | Programmable scheduling: the P4 program computes the ranks of weighted fair queueing (STFQ), and a PIFO per port serves them |
 | `p4-pifo-las`, `p4-pifo-edf` | Ranks for short flows first (LAS) and for deadlines (EDF): a PIFO side by side with SP-PIFO and AIFO, which serve the same ranks on a switch without PIFOs |
 | `p4-pifo-hpfq` | Hierarchical fair queueing with a PIFO tree: classes keep their share when a flow of theirs stops, unlike flat fair queueing |
-| `p4-pifo-shaping` | Shaping in a PIFO tree: strict priority for a class with a rate limit, which holds even when the port has nothing else to send |
+| `p4-pifo-shaping` | Shaping in a PIFO tree: strict priority for a class with a rate limit (a token bucket per node, set as an attribute), which holds even when the port has nothing else to send |
 | `p4-voq-fabric-throughput` | Throughput of the VOQ + fabric traffic manager |
 
 The [paper](https://dl.acm.org/doi/10.1145/3747204.3747210) evaluates P4sim with tunnelling (a custom header) and load balancing over several paths.
