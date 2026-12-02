@@ -127,10 +127,11 @@ A new scheduler derives from `P4QueueScheduler`. The switch gives it every
 packet that leaves the ingress, with the metadata it needs (`Enqueue()`), and
 asks for the next packet of a port when the port can take one (`Dequeue()`,
 `GetNextDequeueTime()`); it passes `set_queue_depth` and `set_queue_rate` on.
-A scheduler may name up to eight fields of the P4 program's user metadata that
+A scheduler may name up to sixteen fields of the P4 program's user metadata that
 the switch reads for it when a packet enters the queues (`GetInputFields()`, in
-`P4QueueMetadata::fields`), and up to eight that the switch writes before the
-egress with the values that `Dequeue()` returns (`GetOutputFields()`,
+`P4QueueMetadata::fields`, with the switch's clock in
+`P4QueueMetadata::timestamp`), and up to sixteen that the switch writes before
+the egress with the values that `Dequeue()` returns (`GetOutputFields()`,
 `P4DequeueInfo::fields`); the switch looks them up as `RankField` below.
 The scheduler's own settings are attributes of its `TypeId`. A scheduler other
 than the default works with v1model only, not with `EnableVoqFabric` or a target
@@ -225,12 +226,38 @@ p4.SetDeviceAttribute("QueueScheduler",
   with `ns3::P4PifoScheduler`. The tree `root` is `ns3::P4PifoScheduler` with
   `DropPolicy` `Arriving`, also for a program without a leaf field; the test
   suite checks that both send the same frames at the same times.
-- Shaping (a node that holds packets back until a time, for rate limits) is not
-  there yet.
+- Shaping (the shaping transactions of [1]): `ShapingFields` (default none)
+  names a field per level, from the root, with a time before which the packet's
+  element of that level does not enter its node; until then it waits and is not
+  scheduled. At level 0 the element is the root's reference to the packet's
+  class, so a time there shapes the class: the root schedules the class no more
+  often than its references come in. At the leaf's level it holds the packet
+  itself (pacing). An element waits at least as long as the one below it. The
+  times are in the switch's clock, nanoseconds as `ingress_global_timestamp`;
+  a time not after the packet's arrival in the queues (0 too) holds nothing. An
+  empty name skips its level. A reference names a node, not a packet, so every
+  packet of a shaped class needs its time: one without lets one of the class's
+  waiting packets out at once.
+- While all packets of a port wait, the port stays idle (shaping is not
+  work-conserving), and the switch wakes it when the root gets its next element.
+  Waiting packets count against `QueueBufferSize`, and in `enq_qdepth` and
+  `deq_qdepth` of their leaf.
+- In [1] the transactions of the parent run when an element comes out of a
+  shaper; here the P4 program computes all ranks and times in the ingress, when
+  the packet arrives. A rate limit in the ingress spaces the times of a class
+  by the lengths of its packets at the limit (see `shaping.p4`). Two things
+  follow from this and from references that name nodes: an element that waited
+  keeps its place of arrival in its node, so of equal ranks it goes before the
+  elements that came while it waited; and a reference spaced for one packet may
+  let out another, longer packet of the class, a short burst (the limit holds
+  for the bytes exactly when the class sends in its order of arrival, as in
+  `shaping.p4`).
 
 [`p4-pifo-hpfq`](examples.md) runs hierarchical fair queueing [4] in a tree next to
 flat fair queueing in one PIFO: when one flow of a class stops, the tree keeps
-its share in the class.
+its share in the class. [`p4-pifo-shaping`](examples.md) gives a class strict
+priority with a rate limit: while another class sends, the shaped one gets its
+limit and the other the rest; alone, it still gets only its limit.
 
 PIFO trees come from the hardware design of the PIFO paper [1] and later
 hardware, such as BMW-Tree [5], and NIC schedulers such as Loom [6]. The traffic

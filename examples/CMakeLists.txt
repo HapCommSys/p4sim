@@ -190,6 +190,14 @@ build_lib_example(
   LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
 )
 
+# Strict priority with a rate limit: shaping with a PIFO tree
+# (ShapingFields of ns3::P4PifoTreeScheduler)
+build_lib_example(
+  NAME p4-pifo-shaping
+  SOURCE_FILES p4-pifo-shaping.cc
+  LIBRARIES_TO_LINK ${P4SIM_BASE_LIBS}
+)
+
 # What makes up the one-way delay through a P4 switch
 build_lib_example(
   NAME p4-latency

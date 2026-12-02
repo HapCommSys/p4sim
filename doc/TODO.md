@@ -82,14 +82,18 @@ line (bridge ports only, the old timing model) and gets no more changes.
   v1model only. PSA keeps its own copy of the strict-priority queues
   (`P4CorePsa::egress_buffer`); proposal: give it a `P4QueueScheduler` too. The
   VOQ + fabric traffic manager is a path of its own and stays apart.
-  - PIFO trees (`ns3::P4PifoTreeScheduler`, `p4-pifo-hpfq`) schedule but do not
-    shape yet. Next: shaping nodes, which hold packets back until a time (a rate
-    limit per class, a minimum rate), through `GetNextDequeueTime()`. Not
-    planned: a P4 program per node that runs at enqueue and dequeue (as
-    PIFO-TM), one tree shape per port, changing the tree at run time, and
-    dropping the largest rank in a full tree (it would have to remove a
-    reference at every level). The rank examples (STFQ, LAS, EDF, HPFQ) and the
-    approximations SP-PIFO and AIFO exist (`p4-pifo-*`).
+  - PIFO trees (`ns3::P4PifoTreeScheduler`) schedule (`p4-pifo-hpfq`) and shape
+    (`ShapingFields`, `p4-pifo-shaping`: a rate limit per class). Open: an
+    example of a minimum rate (in the PIFO paper a scheduling transaction, no
+    shaping: the class's rank says whether it is still below its rate, from a
+    token bucket in the ingress); the transactions of
+    the parent at the time a shaped element comes out, as in the PIFO paper
+    (here all ranks come from the ingress). Not planned: a P4 program per node
+    that runs at enqueue and dequeue (as PIFO-TM), one tree shape per port,
+    changing the tree at run time, and dropping the largest rank in a full tree
+    (it would have to remove a reference at every level). The rank examples
+    (STFQ, LAS, EDF, HPFQ) and the approximations SP-PIFO and AIFO exist
+    (`p4-pifo-*`).
   - AIFO (`examples/p4src/pifo_approx/aifo.p4`) learns the queue length from the
     egress, after a packet left; the ingress of real hardware may see it sooner.
     With LAS, whose ranks only grow, it drops a long flow's retransmissions too

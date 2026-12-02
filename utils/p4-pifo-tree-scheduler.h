@@ -38,12 +38,28 @@ namespace ns3
  * the packet's own ranks, and a P4 program that keeps a virtual time per node
  * needs them (see p4-pifo-hpfq).
  *
- * Each tree holds QueueBufferSize packets, for the whole port; a full tree, or
- * a leaf that does not exist, drops the arriving packet. enq_qdepth and
- * deq_qdepth count the packets in the packet's leaf (the switch's qid is the
- * leaf). set_queue_depth without a priority sets the capacity of a port's tree
- * or of all; set_queue_rate and set_queue_depth for one priority do not apply
- * (ignored with a warning).
+ * Shaping (ShapingFields; the shaping transactions of the paper): the P4
+ * program may give each level a time before which the packet's element of that
+ * level does not enter its node: the packet in its leaf, or above it the
+ * reference to the child on its path. A time at level 0 thus holds the root's
+ * reference to the packet's class, which shapes the class: the root does not
+ * schedule the class more often than its references come in. An element waits
+ * at least as long as the one below it. The port stays idle while all its
+ * packets wait (non-work-conserving), and the switch wakes it when the next one
+ * may leave. The times are in the switch's clock (ns, as
+ * ingress_global_timestamp), so the ingress computes them, for example a rate
+ * limit per class (see p4-pifo-shaping). A reference names a node, not a
+ * packet: a packet of a shaped class without a time lets one of the class's
+ * waiting packets out at once. Unlike the paper, where the
+ * parent's transactions run when the element comes out of the shaper, all ranks
+ * are computed in the ingress.
+ *
+ * Each tree holds QueueBufferSize packets, for the whole port, the waiting ones
+ * too; a full tree, or a leaf that does not exist, drops the arriving packet.
+ * enq_qdepth and deq_qdepth count the packets of the packet's leaf, the
+ * waiting ones too (the switch's qid is the leaf). set_queue_depth without a
+ * priority sets the capacity of a port's tree or of all; set_queue_rate and
+ * set_queue_depth for one priority do not apply (ignored with a warning).
  *
  * The text "root" is one PIFO: with DropPolicy Arriving, P4PifoScheduler. A
  * tree of one leaf reads no LeafField.
@@ -58,7 +74,7 @@ class P4PifoTreeScheduler : public P4QueueScheduler
     static TypeId GetTypeId();
 
     void Configure(uint32_t switchId, size_t capacity, size_t nbPriorities) override;
-    /// \return LeafField, then a field of RankFields per level
+    /// \return LeafField, a field of RankFields per level, then those of ShapingFields
     std::vector<P4SchedulerField> GetInputFields() const override;
     /// \return the fields of DequeueRankFields
     std::vector<P4SchedulerField> GetOutputFields() const override;
@@ -89,6 +105,13 @@ class P4PifoTreeScheduler : public P4QueueScheduler
   private:
     using Tree = PifoTree<PacketPtr>; ///< the tree of a port
 
+    /// \return the simulation time in ns, the clock of the trees
+    static uint64_t Now();
+
+    /// \return the latest time of a waiting element, in ns: the end of ns-3's
+    ///         time at its resolution
+    static uint64_t MaxTime();
+
     /// \param port a port
     /// \return its tree, created with the default capacity if it has none
     Tree& GetTree(size_t port);
@@ -104,13 +127,16 @@ class P4PifoTreeScheduler : public P4QueueScheduler
     std::string m_leafField;                      ///< "LeafField" attribute
     std::string m_rankFieldsText;                 ///< "RankFields" attribute
     std::string m_dequeueRankFieldsText;          ///< "DequeueRankFields" attribute
+    std::string m_shapingFieldsText;              ///< "ShapingFields" attribute
     PifoTreeShape m_shape;                        ///< the shape, from Tree
     std::vector<std::string> m_rankFields;        ///< a field per level, from RankFields
     std::vector<std::string> m_dequeueRankFields; ///< from DequeueRankFields
+    std::vector<std::string> m_shapingFields;     ///< from ShapingFields
     uint32_t m_switchId{0};                       ///< for messages
     size_t m_capacity{0};                         ///< the capacity of a new tree
     std::unordered_map<size_t, Tree> m_trees;     ///< by port
     uint64_t m_leafDrops{0};                      ///< packets with a leaf that does not exist
+    bool m_warnedNever{false};                    ///< warned of a time beyond ns-3's end
     std::set<std::string> m_warned;               ///< the commands warned about
 };
 

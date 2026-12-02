@@ -2,10 +2,13 @@
 // Copyright (c) 2026 TU Dresden. Author: Mingyu Ma <mingyu.ma@tu-dresden.de>
 
 // P4PifoTreeScheduler (suite p4-queue-scheduler). A frame of EtherType 0x88B5
-// carries a header with its leaf and a rank per level; the ingress sends it from
-// port 0 to port 1 with these as the scheduler's fields. The egress writes into
-// the same header the ranks that the levels gave out (deq_rank0 to deq_rank2),
-// enq_qdepth and deq_qdepth. (The v1model of p4c has no qid for the program.)
+// carries a header with its leaf, a rank per level and a delay per level (ns,
+// 0 for none); the ingress sends it from port 0 to port 1 with the leaf and the
+// ranks as the scheduler's fields, and with the delays added to the ingress
+// timestamp as its shaping times (shape0 to shape2, 0 without a delay). The
+// egress writes into the same header the ranks that the levels gave out
+// (deq_rank0 to deq_rank2), enq_qdepth and deq_qdepth. (The v1model of p4c has
+// no qid for the program.)
 
 #include <core.p4>
 #include <v1model.p4>
@@ -24,6 +27,9 @@ header tree_t {
     bit<8> unused;
     bit<16> enqDepth;
     bit<16> deqDepth;
+    bit<32> delay0;
+    bit<32> delay1;
+    bit<32> delay2;
 }
 
 struct headers_t {
@@ -39,6 +45,9 @@ struct metadata_t {
     bit<64> deq_rank0;
     bit<64> deq_rank1;
     bit<64> deq_rank2;
+    bit<64> shape0;
+    bit<64> shape1;
+    bit<64> shape2;
 }
 
 parser MyParser(packet_in pkt, out headers_t hdr, inout metadata_t meta,
@@ -69,6 +78,16 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
             meta.rank0 = (bit<64>) hdr.tree.rank0;
             meta.rank1 = (bit<64>) hdr.tree.rank1;
             meta.rank2 = (bit<64>) hdr.tree.rank2;
+            bit<64> now = (bit<64>) smeta.ingress_global_timestamp;
+            if (hdr.tree.delay0 != 0) {
+                meta.shape0 = now + (bit<64>) hdr.tree.delay0;
+            }
+            if (hdr.tree.delay1 != 0) {
+                meta.shape1 = now + (bit<64>) hdr.tree.delay1;
+            }
+            if (hdr.tree.delay2 != 0) {
+                meta.shape2 = now + (bit<64>) hdr.tree.delay2;
+            }
         } else {
             mark_to_drop(smeta);
         }

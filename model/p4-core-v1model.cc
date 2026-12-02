@@ -862,6 +862,7 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     // What the queue scheduler needs to know about the packet
     P4QueueMetadata meta;
     meta.priority = p.priority.Exists() ? p.priority.In(phv).get<uint32_t>() : 0u;
+    meta.timestamp = GetTimeStamp();
     for (size_t i = 0; i < p.inputFields.size(); i++)
     {
         if (p.inputFields[i].Exists())
