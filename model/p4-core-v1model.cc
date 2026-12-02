@@ -34,6 +34,7 @@
 
 #include <cstdint>
 #include <fstream> // tracing info to file
+#include <iterator>
 #include <json/json.h>
 #include <sstream>
 #include <utility>
@@ -240,6 +241,7 @@ void
 P4CoreV1model::ProgramSwapped()
 {
     ResolveSchedulerFields(); // the new program may name them differently
+    m_program.found = false;  // and has other objects and another PHV
 }
 
 void
@@ -345,42 +347,42 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
     // ---- Run the egress pipeline on the dequeued packet ----
     NS_LOG_FUNCTION("Egress processing for the packet (event-driven)");
     bm::PHV* phv = bm_packet->get_phv();
-    bm::Pipeline* egress_mau = this->get_pipeline("egress");
-    bm::Deparser* deparser = this->get_deparser("deparser");
+    const ProgramObjects& p = Program(phv);
+    bm::Pipeline* egress_mau = p.egress;
+    bm::Deparser* deparser = p.deparser;
 
-    if (phv->has_field("intrinsic_metadata.egress_global_timestamp"))
+    if (p.egressTimestamp.Exists())
     {
-        phv->get_field("intrinsic_metadata.egress_global_timestamp").set(GetTimeStamp());
+        p.egressTimestamp.In(phv).set(GetTimeStamp());
     }
 
     if (m_enableQueueingMetadata)
     {
-        uint64_t enq_timestamp = phv->get_field("queueing_metadata.enq_timestamp").get<uint64_t>();
-        phv->get_field("queueing_metadata.deq_timedelta").set(GetTimeStamp() - enq_timestamp);
+        uint64_t enq_timestamp = p.enqTimestamp.In(phv).get<uint64_t>();
+        p.deqTimedelta.In(phv).set(GetTimeStamp() - enq_timestamp);
 
         // With strict priority, the queue is the packet's priority, as in simple_switch
-        phv->get_field("queueing_metadata.deq_qdepth").set(info.depth);
-        if (phv->has_field("queueing_metadata.qid"))
+        p.deqQdepth.In(phv).set(info.depth);
+        if (p.qid.Exists())
         {
-            phv->get_field("queueing_metadata.qid").set(info.queueId);
+            p.qid.In(phv).set(info.queueId);
         }
     }
     // What the scheduler tells the egress (GetOutputFields())
-    for (size_t i = 0; i < m_outputFields.size(); i++)
+    for (size_t i = 0; i < p.outputFields.size(); i++)
     {
-        if (!m_outputFields[i].empty())
+        if (p.outputFields[i].Exists())
         {
-            phv->get_field(m_outputFields[i]).set(info.fields[i]);
+            p.outputFields[i].In(phv).set(info.fields[i]);
         }
     }
 
-    phv->get_field("standard_metadata.egress_port").set(out_port);
+    p.egressPort.In(phv).set(out_port);
 
-    bm::Field& f_egress_spec = phv->get_field("standard_metadata.egress_spec");
+    bm::Field& f_egress_spec = p.egressSpec.In(phv);
     f_egress_spec.set(0);
 
-    phv->get_field("standard_metadata.packet_length")
-        .set(bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
+    p.packetLength.In(phv).set(bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
 
     egress_mau->apply(bm_packet.get());
 
@@ -403,8 +405,7 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
             bm::PHV* phv_copy = packet_copy->get_phv();
             bm::FieldList* field_list = this->get_field_list(clone_field_list);
             field_list->copy_fields_between_phvs(phv_copy, phv);
-            phv_copy->get_field("standard_metadata.instance_type")
-                .set(PKT_INSTANCE_TYPE_EGRESS_CLONE);
+            p.instanceType.In(phv_copy).set(PKT_INSTANCE_TYPE_EGRESS_CLONE);
             auto packet_size = bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
             RegisterAccess::clear_all(packet_copy.get());
             packet_copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
@@ -444,11 +445,11 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
         bm::PHV* phv_copy = packet_copy->get_phv();
         phv_copy->reset_metadata();
         field_list->copy_fields_between_phvs(phv_copy, phv);
-        phv_copy->get_field("standard_metadata.instance_type").set(PKT_INSTANCE_TYPE_RECIRC);
+        p.instanceType.In(phv_copy).set(PKT_INSTANCE_TYPE_RECIRC);
         size_t packet_size = packet_copy->get_data_size();
         RegisterAccess::clear_all(packet_copy.get());
         packet_copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
-        phv_copy->get_field("standard_metadata.packet_length").set(packet_size);
+        p.packetLength.In(phv_copy).set(packet_size);
         packet_copy->set_ingress_length(packet_size);
         if (!AdmitToIngress(InputBuffer::PacketType::RECIRCULATE, std::move(packet_copy)))
         {
@@ -606,17 +607,17 @@ P4CoreV1model::ReceivePacket(Ptr<Packet> packetIn,
     RegisterAccess::set_ns_address(bm_packet.get(), addr_index);
 
     // setting standard metadata
-    phv->get_field("standard_metadata.ingress_port").set(inPort);
+    const ProgramObjects& p = Program(phv);
+    p.ingressPort.In(phv).set(inPort);
 
     // using packet register 0 to store length, this register will be updated for
     // each add_header / remove_header primitive call
     bm_packet->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, len);
-    phv->get_field("standard_metadata.packet_length").set(len);
-    bm::Field& f_instance_type = phv->get_field("standard_metadata.instance_type");
-    f_instance_type.set(PKT_INSTANCE_TYPE_NORMAL);
-    if (phv->has_field("intrinsic_metadata.ingress_global_timestamp"))
+    p.packetLength.In(phv).set(len);
+    p.instanceType.In(phv).set(PKT_INSTANCE_TYPE_NORMAL);
+    if (p.ingressTimestamp.Exists())
     {
-        phv->get_field("intrinsic_metadata.ingress_global_timestamp").set(GetTimeStamp());
+        p.ingressTimestamp.In(phv).set(GetTimeStamp());
     }
 
     uint64_t packetId = bm_packet->get_packet_id();
@@ -661,9 +662,10 @@ P4CoreV1model::HandleIngressPipeline()
     if (bm_packet == nullptr)
         return;
 
-    bm::Parser* parser = this->get_parser("parser");
-    bm::Pipeline* ingress_mau = this->get_pipeline("ingress");
     bm::PHV* phv = bm_packet->get_phv();
+    const ProgramObjects& p = Program(phv);
+    bm::Parser* parser = p.parser;
+    bm::Pipeline* ingress_mau = p.ingress;
 
     uint32_t ingress_port = bm_packet->get_ingress_port();
 
@@ -686,14 +688,13 @@ P4CoreV1model::HandleIngressPipeline()
     IngressPass pass(*this, *bm_packet, "parser", "ingress");
     parser->parse(bm_packet.get());
 
-    if (phv->has_field("standard_metadata.parser_error"))
+    if (p.parserError.Exists())
     {
-        phv->get_field("standard_metadata.parser_error").set(bm_packet->get_error_code().get());
+        p.parserError.In(phv).set(bm_packet->get_error_code().get());
     }
-    if (phv->has_field("standard_metadata.checksum_error"))
+    if (p.checksumError.Exists())
     {
-        phv->get_field("standard_metadata.checksum_error")
-            .set(bm_packet->get_checksum_error() ? 1 : 0);
+        p.checksumError.In(phv).set(bm_packet->get_checksum_error() ? 1 : 0);
     }
 
     ingress_mau->apply(bm_packet.get());
@@ -701,7 +702,7 @@ P4CoreV1model::HandleIngressPipeline()
 
     bm_packet->reset_exit();
 
-    bm::Field& f_egress_spec = phv->get_field("standard_metadata.egress_spec");
+    bm::Field& f_egress_spec = p.egressSpec.In(phv);
     uint32_t egress_spec = f_egress_spec.get_uint();
 
     auto clone_mirror_session_id = RegisterAccess::get_clone_mirror_session_id(bm_packet.get());
@@ -712,10 +713,9 @@ P4CoreV1model::HandleIngressPipeline()
 
     // detect mcast support, if this is true we assume that other fields needed
     // for mcast are also defined
-    if (phv->has_field("intrinsic_metadata.mcast_grp"))
+    if (p.mcastGrp.Exists())
     {
-        bm::Field& f_mgid = phv->get_field("intrinsic_metadata.mcast_grp");
-        mgid = f_mgid.get_uint();
+        mgid = p.mcastGrp.In(phv).get_uint();
     }
 
     // INGRESS CLONING
@@ -750,9 +750,7 @@ P4CoreV1model::HandleIngressPipeline()
             // to ensure re-parsing gives the same result as the original parse.
             // TODO(https://github.com/p4lang/behavioral-model/issues/795): other
             // standard metadata should be preserved as well.
-            bm_packet_copy->get_phv()
-                ->get_field("standard_metadata.ingress_port")
-                .set(ingress_port);
+            p.ingressPort.In(bm_packet_copy->get_phv()).set(ingress_port);
             parser->parse(bm_packet_copy.get());
             CopyFieldList(bm_packet,
                           bm_packet_copy,
@@ -798,7 +796,7 @@ P4CoreV1model::HandleIngressPipeline()
         CopyFieldList(bm_packet, bm_packet_copy, PKT_INSTANCE_TYPE_RESUBMIT, field_list_id);
         RegisterAccess::clear_all(bm_packet_copy.get());
         bm_packet_copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, ingress_packet_size);
-        phv_copy->get_field("standard_metadata.packet_length").set(ingress_packet_size);
+        p.packetLength.In(phv_copy).set(ingress_packet_size);
 
         if (!AdmitToIngress(InputBuffer::PacketType::RESUBMIT, std::move(bm_packet_copy)))
         {
@@ -811,8 +809,7 @@ P4CoreV1model::HandleIngressPipeline()
     if (mgid != 0)
     {
         NS_LOG_DEBUG("Multicast requested for packet");
-        auto& f_instance_type = phv->get_field("standard_metadata.instance_type");
-        f_instance_type.set(PKT_INSTANCE_TYPE_REPLICATION);
+        p.instanceType.In(phv).set(PKT_INSTANCE_TYPE_REPLICATION);
         MulticastPacket(bm_packet.get(), mgid);
         // when doing MulticastPacket, we discard the original packet
         return;
@@ -827,8 +824,7 @@ P4CoreV1model::HandleIngressPipeline()
         NS_LOG_DEBUG("Dropping packet at the end of ingress");
         return;
     }
-    auto& f_instance_type = phv->get_field("standard_metadata.instance_type");
-    f_instance_type.set(PKT_INSTANCE_TYPE_NORMAL);
+    p.instanceType.In(phv).set(PKT_INSTANCE_TYPE_NORMAL);
 
     NS_LOG_DEBUG("Packet ID: " << bm_packet->get_packet_id()
                                << ", Size: " << bm_packet->get_data_size()
@@ -861,26 +857,24 @@ P4CoreV1model::EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& pa
     packet->set_egress_port(egress_port);
 
     bm::PHV* phv = packet->get_phv();
+    const ProgramObjects& p = Program(phv);
 
     // What the queue scheduler needs to know about the packet
     P4QueueMetadata meta;
-    meta.priority = phv->has_field("intrinsic_metadata.priority")
-                        ? phv->get_field("intrinsic_metadata.priority").get<uint32_t>()
-                        : 0u;
+    meta.priority = p.priority.Exists() ? p.priority.In(phv).get<uint32_t>() : 0u;
     meta.timestamp = GetTimeStamp();
-    for (size_t i = 0; i < m_inputFields.size(); i++)
+    for (size_t i = 0; i < p.inputFields.size(); i++)
     {
-        if (!m_inputFields[i].empty())
+        if (p.inputFields[i].Exists())
         {
-            meta.fields[i] = phv->get_field(m_inputFields[i]).get<uint64_t>();
+            meta.fields[i] = p.inputFields[i].In(phv).get<uint64_t>();
         }
     }
 
     if (m_enableQueueingMetadata)
     {
-        phv->get_field("queueing_metadata.enq_timestamp").set(GetTimeStamp());
-        phv->get_field("queueing_metadata.enq_qdepth")
-            .set(m_queueScheduler->GetEnqueueDepth(egress_port, meta));
+        p.enqTimestamp.In(phv).set(GetTimeStamp());
+        p.enqQdepth.In(phv).set(m_queueScheduler->GetEnqueueDepth(egress_port, meta));
     }
 
     std::unique_ptr<bm::Packet> pushedOut;
@@ -957,13 +951,14 @@ P4CoreV1model::MulticastPacket(bm::Packet* packet, unsigned int mgid)
 {
     NS_LOG_FUNCTION(this);
     auto* phv = packet->get_phv();
-    auto& f_rid = phv->get_field("intrinsic_metadata.egress_rid");
+    const ProgramObjects& p = Program(phv);
+    auto& f_rid = Required(p.egressRid, "intrinsic_metadata.egress_rid").In(phv);
     // As in simple_switch, the LAG hash of the P4 program (lag_hash in
     // standard_metadata) selects the member port of each LAG in the group
     uint64_t lag_hash = 0;
-    if (phv->has_field("intrinsic_metadata.lag_hash"))
+    if (p.lagHash.Exists())
     {
-        lag_hash = phv->get_field("intrinsic_metadata.lag_hash").get<uint64_t>();
+        lag_hash = p.lagHash.In(phv).get<uint64_t>();
     }
     const auto pre_out = m_pre->replicate({mgid, lag_hash});
     auto packet_size = packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
@@ -989,7 +984,7 @@ P4CoreV1model::CopyFieldList(const std::unique_ptr<bm::Packet>& packet,
     phv_copy->reset_metadata();
     bm::FieldList* field_list = this->get_field_list(fieldListId);
     field_list->copy_fields_between_phvs(phv_copy, packet->get_phv());
-    phv_copy->get_field("standard_metadata.instance_type").set(copyType);
+    Program(phv_copy).instanceType.In(phv_copy).set(copyType);
 }
 
 int
@@ -1186,6 +1181,108 @@ P4CoreV1model::FindMetadataField(const std::string& config,
     return "";
 }
 
+const P4CoreV1model::ProgramObjects&
+P4CoreV1model::Program(bm::PHV* phv)
+{
+    if (m_program.found)
+    {
+        // Every PHV until the next swap is the program's (ProgramSwapped())
+        NS_ASSERT_MSG(phv->num_headers() == m_program.headers,
+                      "a PHV of another program: the program changed without ProgramSwapped()");
+        return m_program;
+    }
+    // Once per program: at the first packet after the start and after a swap
+    // (ProgramSwapped(), which swaps only when the switch holds no packet, so
+    // every PHV from then on is the new program's)
+    ProgramObjects p;
+    p.parser = get_parser("parser");
+    p.ingress = get_pipeline("ingress");
+    p.egress = get_pipeline("egress");
+    p.deparser = get_deparser("deparser");
+    // simple_switch requires these of every v1model program
+    const char* const required[] = {"standard_metadata.ingress_port",
+                                    "standard_metadata.packet_length",
+                                    "standard_metadata.instance_type",
+                                    "standard_metadata.egress_spec",
+                                    "standard_metadata.egress_port"};
+    PhvField* const requiredFields[] = {&p.ingressPort,
+                                        &p.packetLength,
+                                        &p.instanceType,
+                                        &p.egressSpec,
+                                        &p.egressPort};
+    for (size_t i = 0; i < std::size(required); i++)
+    {
+        *requiredFields[i] = Required(FindField(phv, required[i]), required[i]);
+    }
+    p.parserError = FindField(phv, "standard_metadata.parser_error");
+    p.checksumError = FindField(phv, "standard_metadata.checksum_error");
+    p.ingressTimestamp = FindField(phv, "intrinsic_metadata.ingress_global_timestamp");
+    p.egressTimestamp = FindField(phv, "intrinsic_metadata.egress_global_timestamp");
+    p.mcastGrp = FindField(phv, "intrinsic_metadata.mcast_grp");
+    p.priority = FindField(phv, "intrinsic_metadata.priority");
+    p.egressRid = FindField(phv, "intrinsic_metadata.egress_rid");
+    p.lagHash = FindField(phv, "intrinsic_metadata.lag_hash");
+    p.enqTimestamp = FindField(phv, "queueing_metadata.enq_timestamp");
+    p.enqQdepth = FindField(phv, "queueing_metadata.enq_qdepth");
+    p.deqTimedelta = FindField(phv, "queueing_metadata.deq_timedelta");
+    p.deqQdepth = FindField(phv, "queueing_metadata.deq_qdepth");
+    p.qid = FindField(phv, "queueing_metadata.qid");
+    if (m_enableQueueingMetadata)
+    {
+        Required(p.enqTimestamp, "queueing_metadata.enq_timestamp");
+        Required(p.enqQdepth, "queueing_metadata.enq_qdepth");
+        Required(p.deqTimedelta, "queueing_metadata.deq_timedelta");
+        Required(p.deqQdepth, "queueing_metadata.deq_qdepth");
+    }
+    // The scheduler's fields; ResolveSchedulerFields() found the names
+    for (const std::string& name : m_inputFields)
+    {
+        p.inputFields.push_back(name.empty() ? PhvField{} : Required(FindField(phv, name), name));
+    }
+    for (const std::string& name : m_outputFields)
+    {
+        p.outputFields.push_back(name.empty() ? PhvField{} : Required(FindField(phv, name), name));
+    }
+    p.found = true;
+    p.headers = phv->num_headers();
+    m_program = std::move(p);
+    NS_LOG_INFO("Switch ID " << m_p4SwitchId << ": found the fields and objects of the program");
+    return m_program;
+}
+
+P4CoreV1model::PhvField
+P4CoreV1model::FindField(bm::PHV* phv, const std::string& name)
+{
+    PhvField found;
+    if (name.empty() || !phv->has_field(name))
+    {
+        return found;
+    }
+    // The name may be an alias (intrinsic_metadata.ingress_global_timestamp is
+    // standard_metadata.ingress_global_timestamp): find the field's header
+    const bm::Field& field = phv->get_field(name);
+    int index = 0;
+    for (auto it = phv->header_begin(); it != phv->header_end(); ++it, ++index)
+    {
+        int offset = it->get_field_offset(field);
+        if (offset >= 0)
+        {
+            found.header = index;
+            found.offset = offset;
+            return found;
+        }
+    }
+    return found;
+}
+
+P4CoreV1model::PhvField
+P4CoreV1model::Required(PhvField field, std::string_view name) const
+{
+    NS_ABORT_MSG_IF(!field.Exists(),
+                    "Switch ID " << m_p4SwitchId << ": the P4 program has no field " << name);
+    return field;
+}
+
 // ---------------------------------------------------------------------------
 // VOQ + fabric Traffic Manager (opt-in) integration
 // ---------------------------------------------------------------------------
@@ -1216,12 +1313,11 @@ P4CoreV1model::EnqueueToTrafficManager(uint32_t egress_port, std::unique_ptr<bm:
 
     packet->set_egress_port(egress_port);
     bm::PHV* phv = packet->get_phv();
+    const ProgramObjects& p = Program(phv);
 
     // Priority 0..7 from the P4 program (7 = highest), matching the Traffic
     // Manager's priority convention.  Clamp defensively.
-    size_t priority = phv->has_field("intrinsic_metadata.priority")
-                          ? phv->get_field("intrinsic_metadata.priority").get<size_t>()
-                          : 0u;
+    size_t priority = p.priority.Exists() ? p.priority.In(phv).get<size_t>() : 0u;
     if (priority >= P4_TM_NUM_PRIORITIES)
     {
         priority = P4_TM_NUM_PRIORITIES - 1;
@@ -1232,10 +1328,9 @@ P4CoreV1model::EnqueueToTrafficManager(uint32_t egress_port, std::unique_ptr<bm:
 
     if (m_enableQueueingMetadata)
     {
-        phv->get_field("queueing_metadata.enq_timestamp").set(GetTimeStamp());
-        phv->get_field("queueing_metadata.enq_qdepth")
-            .set(m_trafficManager->VoqLength(in_port, egress_port,
-                                             static_cast<uint8_t>(priority)));
+        p.enqTimestamp.In(phv).set(GetTimeStamp());
+        p.enqQdepth.In(phv).set(
+            m_trafficManager->VoqLength(in_port, egress_port, static_cast<uint8_t>(priority)));
     }
 
     auto payload = std::make_unique<BmPacketPayload>(std::move(packet));
@@ -1270,33 +1365,32 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
 
     // ---- Run the egress pipeline on the serialised packet ----
     bm::PHV* phv = bm_packet->get_phv();
-    bm::Pipeline* egress_mau = this->get_pipeline("egress");
-    bm::Deparser* deparser = this->get_deparser("deparser");
+    const ProgramObjects& p = Program(phv);
+    bm::Pipeline* egress_mau = p.egress;
+    bm::Deparser* deparser = p.deparser;
 
-    if (phv->has_field("intrinsic_metadata.egress_global_timestamp"))
+    if (p.egressTimestamp.Exists())
     {
-        phv->get_field("intrinsic_metadata.egress_global_timestamp").set(GetTimeStamp());
+        p.egressTimestamp.In(phv).set(GetTimeStamp());
     }
 
     if (m_enableQueueingMetadata)
     {
-        uint64_t enq_timestamp = phv->get_field("queueing_metadata.enq_timestamp").get<uint64_t>();
-        phv->get_field("queueing_metadata.deq_timedelta").set(GetTimeStamp() - enq_timestamp);
-        phv->get_field("queueing_metadata.deq_qdepth")
-            .set(m_trafficManager->EgressLength(outPort, priority));
-        if (phv->has_field("queueing_metadata.qid") && priority < m_nbQueuesPerPort)
+        uint64_t enq_timestamp = p.enqTimestamp.In(phv).get<uint64_t>();
+        p.deqTimedelta.In(phv).set(GetTimeStamp() - enq_timestamp);
+        p.deqQdepth.In(phv).set(m_trafficManager->EgressLength(outPort, priority));
+        if (p.qid.Exists() && priority < m_nbQueuesPerPort)
         {
-            phv->get_field("queueing_metadata.qid").set(priority);
+            p.qid.In(phv).set(priority);
         }
     }
 
-    phv->get_field("standard_metadata.egress_port").set(outPort);
+    p.egressPort.In(phv).set(outPort);
 
-    bm::Field& f_egress_spec = phv->get_field("standard_metadata.egress_spec");
+    bm::Field& f_egress_spec = p.egressSpec.In(phv);
     f_egress_spec.set(0);
 
-    phv->get_field("standard_metadata.packet_length")
-        .set(bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
+    p.packetLength.In(phv).set(bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
 
     egress_mau->apply(bm_packet.get());
 
@@ -1319,8 +1413,7 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
             bm::PHV* phv_copy = packet_copy->get_phv();
             bm::FieldList* field_list = this->get_field_list(clone_field_list);
             field_list->copy_fields_between_phvs(phv_copy, phv);
-            phv_copy->get_field("standard_metadata.instance_type")
-                .set(PKT_INSTANCE_TYPE_EGRESS_CLONE);
+            p.instanceType.In(phv_copy).set(PKT_INSTANCE_TYPE_EGRESS_CLONE);
             auto packet_size = bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
             RegisterAccess::clear_all(packet_copy.get());
             packet_copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
@@ -1362,11 +1455,11 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
         bm::PHV* phv_copy = packet_copy->get_phv();
         phv_copy->reset_metadata();
         field_list->copy_fields_between_phvs(phv_copy, phv);
-        phv_copy->get_field("standard_metadata.instance_type").set(PKT_INSTANCE_TYPE_RECIRC);
+        p.instanceType.In(phv_copy).set(PKT_INSTANCE_TYPE_RECIRC);
         size_t packet_size = packet_copy->get_data_size();
         RegisterAccess::clear_all(packet_copy.get());
         packet_copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
-        phv_copy->get_field("standard_metadata.packet_length").set(packet_size);
+        p.packetLength.In(phv_copy).set(packet_size);
         packet_copy->set_ingress_length(packet_size);
         if (!AdmitToIngress(InputBuffer::PacketType::RECIRCULATE, std::move(packet_copy)))
         {

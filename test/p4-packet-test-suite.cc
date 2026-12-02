@@ -1007,6 +1007,9 @@ static class P4PacketTestSuite : public TestSuite
                     P4SIM_TEST_QUICK);
         AddTestCase(new StfTestCase("bounds", "v1model", P4SWITCH_ARCH_V1MODEL, "truncate.stf"),
                     P4SIM_TEST_QUICK);
+        // The timestamps and the parser error that the switch writes for the program
+        AddTestCase(new StfTestCase("metadata", "v1model", P4SWITCH_ARCH_V1MODEL, "timestamps.stf"),
+                    P4SIM_TEST_QUICK);
         // The pipeline core warns about the requests it ignores (EtherTypes as in
         // the .stf files of these programs)
         const std::vector<std::tuple<std::string, uint16_t, std::string, uint32_t>> warnings = {

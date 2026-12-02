@@ -153,10 +153,12 @@ the run time in the default build.
   `counter_reset`, `mc_node_update`, the PRE commands of PNA, ...) still starts
   the Python CLI for the whole file, at about 85 ms per switch. Add them to the
   loader, with cases in `p4-flow-table-loader`, when a flow table needs them.
-- **Fields and objects looked up by name per packet.** The v1model core calls
-  `phv->get_field("standard_metadata...")` about ten times per packet, and
-  `get_pipeline("ingress")` and the like: 3 to 4 %, and cache misses in large
-  networks. Proposal: resolve them once per program (and again after a swap).
+- **Fields and objects looked up by name per packet.** Done for the v1model
+  core: it finds its PHV fields, parser, pipelines and deparser once per
+  program (and again after a swap), which made one switch 6.6 % and fat trees
+  12 to 14 % faster ([performance.md](performance.md)). The PSA, PNA and
+  pipeline cores still look them up by name on every packet; the same change
+  would suit them.
 - **The time per hop grows with the network**: the instructions per hop stay the
   same, but from k=4 to k=8 the cycles per hop double (77,000 to 151,000), as the
   state of 80 BMv2 switches no longer fits in the caches. Fewer allocations and
