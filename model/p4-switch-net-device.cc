@@ -467,7 +467,7 @@ P4SwitchNetDevice::DoInitialize()
                                                         << (m_node ? m_node->GetId() : 0));
 
     // Another queue scheduler than the default replaces the output queues of
-    // v1model and PSA; the PNA NIC and the pipeline core have queues of their own
+    // v1model and PSA; the PNA NIC has queues of its own, the pipeline core none
     const TypeId schedulerType = m_queueScheduler.GetTypeId();
     if (schedulerType != P4StrictPriorityScheduler::GetTypeId())
     {

@@ -74,6 +74,12 @@ class P4CorePipeline : public P4SwitchCore
         PKT_INSTANCE_TYPE_RESUBMIT,
     };
 
+    /// The passes, ingress and egress, that a frame and its copies make at one
+    /// point in time at most: a program that resubmits, recirculates without a
+    /// delay or clones without end would otherwise never let the simulation go
+    /// on. Further copies are dropped, with a warning.
+    static constexpr uint32_t MAX_PASSES = 4096;
+
     /**
      * @brief Receive a packet from the network and process with
      * the P4 pipeline: parser, ingress, egress, deparser, notication:
@@ -193,8 +199,17 @@ class P4CorePipeline : public P4SwitchCore
                        PktInstanceType type,
                        int fieldListId);
 
+    /**
+     * @brief Count a pass of the current Process() call
+     * @return false if the frame and its copies have made MAX_PASSES passes:
+     *         the packet is dropped, with a warning the first time
+     */
+    bool CountPass();
+
     uint64_t m_packetId;                                 //!< Packet ID
     bool m_processing{false};                            //!< Process() runs
+    uint32_t m_passes{0};                                //!< passes of the current Process() call
+    bool m_warnedPasses{false};                          //!< CountPass() has warned
     std::deque<std::unique_ptr<bm::Packet>> m_toIngress; //!< packets for the next ingress passes
     /// The packets of the current ingress pass for their egress pass, with their ports
     std::deque<std::pair<uint32_t, std::unique_ptr<bm::Packet>>> m_toEgress;

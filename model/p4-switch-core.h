@@ -569,8 +569,8 @@ class P4SwitchCore : public bm::Switch
      */
     void SetQueueScheduler(Ptr<P4QueueScheduler> scheduler);
 
-    /// @brief The scheduler of the output queues; none for the PNA NIC and the
-    ///        pipeline core, which have queues of their own
+    /// @brief The scheduler of the output queues; none for the PNA NIC, which
+    ///        has queues of its own, and the pipeline core, which has none
     Ptr<P4QueueScheduler> GetQueueScheduler() const;
 
     /// @brief The names in the PHV ("scalars.<struct type>.<field>") of the

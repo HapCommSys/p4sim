@@ -125,8 +125,11 @@ main(int argc, char* argv[])
     Ipv4AddressHelper ipv4("10.0.0.0", "255.255.255.0");
     Ipv4InterfaceContainer ip = ipv4.Assign(devices);
 
-    // Every host sends echo requests to every other host; the clients start 7 ms
-    // apart (all within the 100 ms between two requests of a client)
+    // Every host sends echo requests to every other host. On v1model all clients
+    // start at once, and the output queues take the frames that meet at a port;
+    // on the pipeline core they start 7 ms apart (all within the 100 ms between
+    // two requests of a client)
+    const Time stagger = MilliSeconds(arch == P4SWITCH_ARCH_PIPELINE ? 7 : 0);
     UdpEchoServerHelper server(9);
     server.Install(hosts);
     std::vector<std::vector<uint32_t>> replies(N_HOSTS, std::vector<uint32_t>(N_HOSTS, 0));
@@ -141,7 +144,7 @@ main(int argc, char* argv[])
                 client.SetAttribute("MaxPackets", UintegerValue(N_REQUESTS));
                 client.SetAttribute("Interval", TimeValue(MilliSeconds(100)));
                 ApplicationContainer app = client.Install(hosts.Get(i));
-                app.Start(Seconds(1) + MilliSeconds(7 * clients++));
+                app.Start(Seconds(1) + stagger * clients++);
                 app.Get(0)->TraceConnectWithoutContext(
                     "Rx",
                     MakeBoundCallback(&CountReply, &replies[i][j]));

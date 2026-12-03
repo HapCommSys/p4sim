@@ -903,12 +903,13 @@ static class P4PacketTestSuite : public TestSuite
         AddTestCase(new StfTestCase("metadata", "v1model", P4SWITCH_ARCH_V1MODEL, "timestamps.stf"),
                     P4SIM_TEST_QUICK);
         // The pipeline core: multicast, clones, resubmit and recirculation
-        // (the v1model programs)
+        // (the v1model programs), and a program that passes a frame without end
         for (const auto& [program, stf] : std::vector<std::pair<std::string, std::string>>{
                  {"resubmit", "resubmit.stf"},
                  {"recirculate", "recirculate_pipeline.stf"},
                  {"clone", "clone_pipeline.stf"},
                  {"clone", "clone_mc_pipeline.stf"},
+                 {"clone", "clone_loop_pipeline.stf"},
                  {"lag", "lag.stf"},
              })
         {

@@ -47,8 +47,13 @@ packets. The pipeline core sends a frame to its port after the pipeline (and
 `PipelineDelay`), without input buffer or output queues: its egress runs right
 after the ingress, for the frame and for each copy that the packet replication
 engine makes (multicast groups, clones). A resubmitted packet passes the ingress
-again at once, a recirculated one after the `PipelineDelay` of its pass. The
-attributes of `P4SwitchNetDevice` set the timing:
+again at once, a recirculated one after the `PipelineDelay` of its pass. Copies
+of one packet for the same port therefore reach it at the same time: a
+switched-Ethernet port sends the first and drops the others. A frame and its
+copies make at most `P4CorePipeline::MAX_PASSES` (4096) passes at one point in
+time; further copies are dropped, with a warning, so that a program that
+resubmits, recirculates without a delay or clones without end cannot stop the
+simulation. The attributes of `P4SwitchNetDevice` set the timing:
 
 - **`SwitchRate`** (v1model and PSA) models a slower switch, such as a software
   switch: an idle pipeline takes a packet at once, and packets that arrive while

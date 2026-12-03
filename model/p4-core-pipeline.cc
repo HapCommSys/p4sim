@@ -25,6 +25,8 @@
 #include "ns3/register-access-v1model.h"
 #include "ns3/simulator.h"
 
+#include <iostream>
+
 #undef LOG_INFO
 #undef LOG_ERROR
 #undef LOG_DEBUG
@@ -142,6 +144,7 @@ P4CorePipeline::Process(std::unique_ptr<bm::Packet>&& packet)
         return;
     }
     m_processing = true;
+    m_passes = 0;
     while (!m_toIngress.empty())
     {
         std::unique_ptr<bm::Packet> next = std::move(m_toIngress.front());
@@ -154,6 +157,10 @@ P4CorePipeline::Process(std::unique_ptr<bm::Packet>&& packet)
 void
 P4CorePipeline::RunIngress(std::unique_ptr<bm::Packet>&& packet)
 {
+    if (!CountPass())
+    {
+        return;
+    }
     bm::PHV* phv = packet->get_phv();
     bm::Parser* parser = this->get_parser("parser");
     bm::Pipeline* ingress_mau = this->get_pipeline("ingress");
@@ -261,6 +268,10 @@ P4CorePipeline::RunIngress(std::unique_ptr<bm::Packet>&& packet)
 void
 P4CorePipeline::RunEgress(uint32_t port, std::unique_ptr<bm::Packet>&& packet)
 {
+    if (!CountPass())
+    {
+        return;
+    }
     bm::PHV* phv = packet->get_phv();
     bm::Pipeline* egress_mau = this->get_pipeline("egress");
     bm::Deparser* deparser = this->get_deparser("deparser");
@@ -381,6 +392,26 @@ P4CorePipeline::CopyFieldList(const bm::Packet& packet,
     phv_copy->reset_metadata();
     this->get_field_list(fieldListId)->copy_fields_between_phvs(phv_copy, packet.get_phv());
     phv_copy->get_field("standard_metadata.instance_type").set(type);
+}
+
+bool
+P4CorePipeline::CountPass()
+{
+    if (++m_passes <= MAX_PASSES)
+    {
+        return true;
+    }
+    NS_LOG_DEBUG("Pass " << m_passes << " of one frame and its copies: packet dropped");
+    if (!m_warnedPasses)
+    {
+        m_warnedPasses = true;
+        std::cerr << "P4sim warning: switch " << m_p4SwitchId << ": a frame and its copies made "
+                  << MAX_PASSES
+                  << " passes through the pipeline core at one point in time; further copies "
+                     "are dropped. Does the program resubmit, recirculate or clone without end?"
+                  << std::endl;
+    }
+    return false;
 }
 
 void
