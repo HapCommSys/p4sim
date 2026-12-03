@@ -29,6 +29,9 @@
  * group. Each host sends three UDP echo requests to every other host, and h1 sends
  * one broadcast frame of its own EtherType. The program checks that all hosts
  * reach each other, and that the broadcast frame reaches every host but h1 once.
+ * With --arch=3, the pipeline core runs the program (no egress queues, the same
+ * packet replication engine). It drops a frame for a busy port, so the echo
+ * clients start 7 ms apart: no two frames meet at a port of the switch.
  */
 
 #include "example-check.h"
@@ -86,13 +89,21 @@ main(int argc, char* argv[])
     std::string dir = GetP4ExamplePath() + "/multicast";
     std::string json = dir + "/multicast.json";
     bool pcap = false;
+    uint32_t arch = P4SWITCH_ARCH_V1MODEL;
     CommandLine cmd(__FILE__);
     cmd.AddValue("json", "The compiled P4 program, e.g. your own solution of the exercise", json);
     cmd.AddValue("pcap", "Write a pcap file per host (p4-multicast-<node>-0.pcap)", pcap);
+    cmd.AddValue("arch", "P4SwitchArch: 0 v1model, 3 the pipeline core", arch);
     cmd.Parse(argc, argv);
+    if (arch != P4SWITCH_ARCH_V1MODEL && arch != P4SWITCH_ARCH_PIPELINE)
+    {
+        std::cerr << "--arch takes 0 (v1model) or 3 (the pipeline core)" << std::endl;
+        return 1;
+    }
 
     // A switch with the program and its flow table; host i+1 on port i
     P4Helper p4;
+    p4.SetDeviceAttribute("P4SwitchArch", UintegerValue(arch));
     p4.SetDeviceAttribute("JsonPath", StringValue(json));
     p4.SetDeviceAttribute("FlowTablePath", StringValue(dir + "/flowtable.txt"));
     Ptr<Node> switchNode = CreateObject<Node>();
@@ -114,10 +125,12 @@ main(int argc, char* argv[])
     Ipv4AddressHelper ipv4("10.0.0.0", "255.255.255.0");
     Ipv4InterfaceContainer ip = ipv4.Assign(devices);
 
-    // Every host sends echo requests to every other host
+    // Every host sends echo requests to every other host; the clients start 7 ms
+    // apart (all within the 100 ms between two requests of a client)
     UdpEchoServerHelper server(9);
     server.Install(hosts);
     std::vector<std::vector<uint32_t>> replies(N_HOSTS, std::vector<uint32_t>(N_HOSTS, 0));
+    uint32_t clients = 0;
     for (uint32_t i = 0; i < N_HOSTS; i++)
     {
         for (uint32_t j = 0; j < N_HOSTS; j++)
@@ -128,7 +141,7 @@ main(int argc, char* argv[])
                 client.SetAttribute("MaxPackets", UintegerValue(N_REQUESTS));
                 client.SetAttribute("Interval", TimeValue(MilliSeconds(100)));
                 ApplicationContainer app = client.Install(hosts.Get(i));
-                app.Start(Seconds(1));
+                app.Start(Seconds(1) + MilliSeconds(7 * clients++));
                 app.Get(0)->TraceConnectWithoutContext(
                     "Rx",
                     MakeBoundCallback(&CountReply, &replies[i][j]));

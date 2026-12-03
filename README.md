@@ -109,7 +109,7 @@ cd ~/workdir/ns3.39
 | 0 | V1model | `simple_switch` | `simple_switch_CLI` | output queues per port and priority, or the VOQ traffic manager; digests |
 | 1 | PSA | `psa_switch` | `psa_switch_CLI` | output queues per port and priority |
 | 2 | PNA | `pna_nic` | `bm_CLI` | one output queue per port; no time commands in the CLI |
-| 3 | Pipeline (`P4CorePipeline`) | – | `simple_switch_CLI` | no output queue, no packet replication; digests |
+| 3 | Pipeline (`P4CorePipeline`) | – | `simple_switch_CLI` | no output queue; multicast, clones, resubmit and recirculation as v1model; digests |
 
 ---
 
@@ -222,7 +222,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 - PSA and PNA programs can use the externs `Counter`, `Meter`, `Hash`, `InternetChecksum` and `Random` (BMv2's, in [utils/psa_externs](utils/psa_externs)). p4c does not compile `DirectCounter` and `DirectMeter`, or a `Counter` in a PNA program, for BMv2 yet. Their meters measure simulation time, as `meter.execute_meter()` of v1model does.
 - PNA has no `recirculate()` and no `mirror_packet()`, as BMv2's `pna_nic` has neither: a PNA program that calls one is rejected when the switch loads it.
 - v1model direct meters (`direct_meter`) count wall-clock time, as BMv2 runs them; `meter.execute_meter()` counts simulation time ([doc/switch.md](doc/switch.md#time-and-random-numbers-in-the-p4-program)).
-- The pipeline core (`P4SwitchArch` 3) has no output queue: a congested port can lose frames. It has no packet replication engine either: multicast (`mcast_grp`), clones, resubmit and recirculation have no effect, and the frame goes to `egress_spec` only. The switch warns on stderr, once for each of them, when the P4 program asks for one.
+- The pipeline core (`P4SwitchArch` 3) has no output queue: a congested port can lose frames, and the egress runs right after the ingress. An egress clone therefore leaves with its original, after one `PipelineDelay` (on v1model after two), and the queue commands of `simple_switch_CLI` change nothing ([doc/switch.md](doc/switch.md)).
 - Each switch keeps 3 file descriptors open, 8 once its Thrift server runs: with the usual limit of 1024, about 330 switches fit in one simulation (120 with the server); raise it with `ulimit -n` for more. [doc/performance.md](doc/performance.md) gives the speed and memory per switch.
 - The Thrift server of a switch runs in its own thread: use the runtime CLIs before and after the simulation, and `P4Controller` during it. It starts with `StartThriftServer` or with the first runtime CLI that runs on the switch (`FlowTableLoader` `Cli`, a flow table that needs the CLI, `P4SwitchCore::ExecuteCliCommands()`). BMv2 cannot stop the server, so the Thrift port of a destroyed switch stays open; it answers every call with an error.
 

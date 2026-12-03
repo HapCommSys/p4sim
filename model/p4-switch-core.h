@@ -708,6 +708,25 @@ class P4SwitchCore : public bm::Switch
     virtual void EnqueueNow(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet) = 0;
 
     /**
+     * @brief Send a recirculated packet back to the ingress once the pipeline
+     *        delay is over, as Enqueue() sends a packet to the egress queues:
+     *        for a core whose egress runs before the delay (the pipeline core),
+     *        so that a packet is delayed on each of its passes. The packet keeps
+     *        its place among the packets in the pipeline; ReenterIngress() takes
+     *        it when it leaves: without a delay at once, while the core may
+     *        still run the pass that sent it.
+     * @param packet the packet, ready for the ingress parser
+     */
+    void EnqueueRecirculation(std::unique_ptr<bm::Packet>&& packet);
+
+    /**
+     * @brief Take a packet that EnqueueRecirculation() sends back to the
+     *        ingress; a core that calls EnqueueRecirculation() overrides it
+     * @param packet the packet
+     */
+    virtual void ReenterIngress(std::unique_ptr<bm::Packet>&& packet);
+
+    /**
      * @brief One pass of a packet through the ingress, with a target profile
      *
      * Create it before the ingress parser and call IngressDone() after the
@@ -916,13 +935,24 @@ class P4SwitchCore : public bm::Switch
     void ReleaseFromPipeline();
 
     /**
-     * @brief A packet leaves the pipeline now: into the egress queues, unless
-     *        its port has no queue and is busy (see ReserveEgress())
+     * @brief A packet enters the pipeline: Enqueue() and EnqueueRecirculation()
+     * @param egress_port the egress port; unused if \p toIngress
+     * @param toIngress true for a packet that goes back to the ingress
+     * @param packet the packet
+     */
+    void EnterPipeline(uint32_t egress_port, bool toIngress, std::unique_ptr<bm::Packet>&& packet);
+
+    /**
+     * @brief A packet leaves the pipeline now: back to the ingress if
+     *        \p toIngress, else into the egress queues, unless its port has no
+     *        queue and is busy (see ReserveEgress())
      * @param egress_port the egress port
+     * @param toIngress true for a packet that goes back to the ingress
      * @param frameBytes its size as known now (see PipelinePacket)
      * @param packet the packet
      */
     void LeavePipeline(uint32_t egress_port,
+                       bool toIngress,
                        uint32_t frameBytes,
                        std::unique_ptr<bm::Packet>&& packet);
 
@@ -931,6 +961,7 @@ class P4SwitchCore : public bm::Switch
     {
         Time leaves;                        //!< when it reaches the egress queues
         uint32_t egressPort;                //!< its egress port
+        bool toIngress;                     //!< it goes back to the ingress instead
         uint32_t frameBytes;                //!< its frame size before the egress
         std::unique_ptr<bm::Packet> packet; //!< the packet
     };

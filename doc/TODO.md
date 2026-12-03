@@ -79,9 +79,9 @@ line (bridge ports only, the old timing model) and gets no more changes.
     process) does not know the meter externs; `P4RuntimeApi` and `P4Controller`
     do.
 - **Queue schedulers** (`QueueScheduler`, [switch.md](switch.md#queue-schedulers)):
-  v1model and PSA switches. The PNA NIC and the pipeline core keep queues of
-  their own, and the VOQ + fabric traffic manager is a path of its own and stays
-  apart. PSA could map `class_of_service` to a queue (psa_switch does not).
+  v1model and PSA switches. The PNA NIC keeps queues of its own, the pipeline
+  core has none, and the VOQ + fabric traffic manager is a path of its own and
+  stays apart. PSA could map `class_of_service` to a queue (psa_switch does not).
   - `GetQueueScheduler()` hands out a `Ptr`: one kept after the switch is
     destroyed keeps the packets still queued, and their destructor reaches the
     destroyed switch (BMv2's `Packet` returns its PHV there). The core should
@@ -110,12 +110,6 @@ line (bridge ports only, the old timing model) and gets no more changes.
     (`p4-pifo-las`); a sampled or per-flow window is not tried.
   - A `P4QueueDisc` (P4 in an ns-3 queue disc, for NICs and hosts) waits for a
     test with a P4 SmartNIC.
-- **The pipeline core** (`P4SwitchArch` 3) ignores `mcast_grp`, clones,
-  resubmit and recirculation: a v1model program that floods (L2 learning, for
-  example) sends nothing. It warns on stderr, once per switch for each of them.
-  Proposal: give it the packet replication engine of v1model (the
-  `McSimplePreLAG` component, so that the `mc_*` commands of `simple_switch_CLI`
-  work) and an egress pass per copy.
 - **`PipelineDelay` follow-ups (#59).**
   - No separate egress delay (decided November 2026): one delay before the TM is
     enough. With the same total and a port that takes its packets early enough

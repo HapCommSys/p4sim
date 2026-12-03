@@ -19,11 +19,11 @@
  */
 
 #include "ns3/p4-core-pipeline.h"
+
+#include "ns3/abort.h"
 #include "ns3/p4-switch-net-device.h"
 #include "ns3/register-access-v1model.h"
 #include "ns3/simulator.h"
-
-#include <iostream>
 
 #undef LOG_INFO
 #undef LOG_ERROR
@@ -81,6 +81,10 @@ P4CorePipeline::P4CorePipeline(P4SwitchNetDevice* netDevice, bool enableSwap)
     m_thriftCommand = "simple_switch_CLI"; // default thrift command for v1model
     m_enableQueueingMetadata = false;      // disable queueing metadata for v1model
 
+    // The packet replication engine of simple_switch: the runtime CLI and the
+    // flow table loader find it as a component
+    add_component<bm::McSimplePreLAG>(m_pre);
+
     add_required_field("standard_metadata", "ingress_port");
     add_required_field("standard_metadata", "packet_length");
     add_required_field("standard_metadata", "instance_type");
@@ -120,100 +124,269 @@ P4CorePipeline::ReceivePacket(Ptr<Packet> packetIn,
     phv->get_field("standard_metadata.ingress_port").set(inPort);
     bm_packet->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, len);
     phv->get_field("standard_metadata.packet_length").set(len);
-    bm::Field& f_instance_type = phv->get_field("standard_metadata.instance_type");
-    f_instance_type.set(PKT_INSTANCE_TYPE_NORMAL);
+    phv->get_field("standard_metadata.instance_type").set(PKT_INSTANCE_TYPE_NORMAL);
 
-    // === Parser and MAU processing
+    Process(std::move(bm_packet));
+    return 0;
+}
+
+void
+P4CorePipeline::Process(std::unique_ptr<bm::Packet>&& packet)
+{
+    m_toIngress.push_back(std::move(packet));
+    if (m_processing)
+    {
+        // A packet recirculated without a delay, from an egress pass that runs
+        // now: the loop below takes it once that pass is over, so that the
+        // passes do not nest
+        return;
+    }
+    m_processing = true;
+    while (!m_toIngress.empty())
+    {
+        std::unique_ptr<bm::Packet> next = std::move(m_toIngress.front());
+        m_toIngress.pop_front();
+        RunIngress(std::move(next));
+    }
+    m_processing = false;
+}
+
+void
+P4CorePipeline::RunIngress(std::unique_ptr<bm::Packet>&& packet)
+{
+    bm::PHV* phv = packet->get_phv();
     bm::Parser* parser = this->get_parser("parser");
     bm::Pipeline* ingress_mau = this->get_pipeline("ingress");
-    // With a target profile: what the packet does here sets when it reaches the queues
-    IngressPass pass(*this, *bm_packet, "parser", "ingress");
-    parser->parse(bm_packet.get());
-    ingress_mau->apply(bm_packet.get());
+
+    const uint32_t ingress_port = packet->get_ingress_port();
+    const auto ingress_packet_size = packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
+    // The parser pops the headers that it extracts; an ingress clone and a
+    // resubmitted packet start again from the frame as it arrived
+    const bm::Packet::buffer_state_t packet_in_state = packet->save_buffer_state();
+
+    // With a target profile: what the packet does here sets when it reaches the
+    // queues; the egress passes below run while the pass lasts, so that their
+    // packets leave the pipeline at that time
+    IngressPass pass(*this, *packet, "parser", "ingress");
+    parser->parse(packet.get());
+    ingress_mau->apply(packet.get());
     pass.IngressDone();
 
-    bm_packet->reset_exit();
-    bm::Field& f_egress_spec = phv->get_field("standard_metadata.egress_spec");
-    uint32_t egress_spec = f_egress_spec.get_uint();
+    packet->reset_exit();
+    const uint32_t egress_spec = phv->get_field("standard_metadata.egress_spec").get_uint();
+    auto clone_mirror_session_id = RegisterAccess::get_clone_mirror_session_id(packet.get());
+    auto clone_field_list = RegisterAccess::get_clone_field_list(packet.get());
+    int learn_id = RegisterAccess::get_lf_field_list(packet.get());
+    unsigned int mgid = 0u;
+    if (phv->has_field("intrinsic_metadata.mcast_grp"))
+    {
+        mgid = phv->get_field("intrinsic_metadata.mcast_grp").get_uint();
+    }
 
-    // No packet replication engine and no second pass: say so, as the program
-    // would otherwise just behave differently than on v1model
-    if (phv->has_field("intrinsic_metadata.mcast_grp") &&
-        phv->get_field("intrinsic_metadata.mcast_grp").get_uint() != 0)
+    // INGRESS CLONE, as in simple_switch: a copy of the frame as it arrived,
+    // parsed again, with the fields of the field list
+    if (clone_mirror_session_id)
     {
-        WarnIgnored("multicast (mcast_grp)");
-    }
-    if (RegisterAccess::get_clone_mirror_session_id(bm_packet.get()) != 0)
-    {
-        WarnIgnored("clones");
-    }
-    if (RegisterAccess::get_resubmit_flag(bm_packet.get()) != 0)
-    {
-        WarnIgnored("resubmit");
+        RegisterAccess::set_clone_mirror_session_id(packet.get(), 0);
+        RegisterAccess::set_clone_field_list(packet.get(), 0);
+        MirroringSessionConfig config;
+        clone_mirror_session_id &= RegisterAccess::MIRROR_SESSION_ID_MASK;
+        if (GetMirroringSession(static_cast<int>(clone_mirror_session_id), &config))
+        {
+            NS_LOG_DEBUG("Cloning packet at ingress to session " << clone_mirror_session_id);
+            const bm::Packet::buffer_state_t packet_out_state = packet->save_buffer_state();
+            packet->restore_buffer_state(packet_in_state);
+            std::unique_ptr<bm::Packet> clone = packet->clone_no_phv_ptr();
+            RegisterAccess::clear_all(clone.get());
+            clone->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, ingress_packet_size);
+            // Parsers can branch on the ingress port (BMv2 issue 795: other
+            // standard metadata is not kept)
+            clone->get_phv()->get_field("standard_metadata.ingress_port").set(ingress_port);
+            parser->parse(clone.get());
+            CopyFieldList(*packet, clone.get(), PKT_INSTANCE_TYPE_INGRESS_CLONE, clone_field_list);
+            SendClone(config, std::move(clone));
+            packet->restore_buffer_state(packet_out_state);
+        }
     }
 
     // LEARNING
-    int learn_id = RegisterAccess::get_lf_field_list(bm_packet.get());
     if (learn_id > 0)
     {
-        Learn(learn_id, *bm_packet);
+        Learn(learn_id, *packet);
     }
 
+    // RESUBMIT: the frame as it arrived passes the ingress again, at once,
+    // instead of going on
+    auto resubmit_flag = RegisterAccess::get_resubmit_flag(packet.get());
+    if (resubmit_flag)
+    {
+        NS_LOG_DEBUG("Resubmitting packet");
+        packet->restore_buffer_state(packet_in_state);
+        RegisterAccess::set_resubmit_flag(packet.get(), 0);
+        std::unique_ptr<bm::Packet> copy = packet->clone_no_phv_ptr();
+        CopyFieldList(*packet, copy.get(), PKT_INSTANCE_TYPE_RESUBMIT, resubmit_flag);
+        RegisterAccess::clear_all(copy.get());
+        copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, ingress_packet_size);
+        copy->get_phv()->get_field("standard_metadata.packet_length").set(ingress_packet_size);
+        m_toIngress.push_back(std::move(copy));
+    }
+    // MULTICAST: one copy per port of the group; the packet itself goes nowhere
+    else if (mgid != 0)
+    {
+        NS_LOG_DEBUG("Multicast to group " << mgid);
+        phv->get_field("standard_metadata.instance_type").set(PKT_INSTANCE_TYPE_REPLICATION);
+        Multicast(packet.get(), mgid);
+    }
     // The ingress dropped the packet (mark_to_drop()): no egress, as in simple_switch
-    if (egress_spec == m_dropPort)
+    else if (egress_spec == m_dropPort)
     {
         NS_LOG_DEBUG("Packet dropped at the end of the ingress");
-        return 0;
+    }
+    else
+    {
+        phv->get_field("standard_metadata.instance_type").set(PKT_INSTANCE_TYPE_NORMAL);
+        m_toEgress.emplace_back(egress_spec, std::move(packet));
     }
 
-    // === Egress
+    // The egress of each packet that the pass sends on, in the order in which
+    // simple_switch enqueues them (clones first); an egress clone joins the end
+    while (!m_toEgress.empty())
+    {
+        auto [port, next] = std::move(m_toEgress.front());
+        m_toEgress.pop_front();
+        RunEgress(port, std::move(next));
+    }
+}
+
+void
+P4CorePipeline::RunEgress(uint32_t port, std::unique_ptr<bm::Packet>&& packet)
+{
+    bm::PHV* phv = packet->get_phv();
     bm::Pipeline* egress_mau = this->get_pipeline("egress");
     bm::Deparser* deparser = this->get_deparser("deparser");
-    phv->get_field("standard_metadata.egress_port").set(egress_spec);
-    f_egress_spec = phv->get_field("standard_metadata.egress_spec");
-    f_egress_spec.set(0);
 
+    packet->set_egress_port(port);
+    phv->get_field("standard_metadata.egress_port").set(port);
+    phv->get_field("standard_metadata.egress_spec").set(0);
     phv->get_field("standard_metadata.packet_length")
-        .set(bm_packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
+        .set(packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX));
 
-    egress_mau->apply(bm_packet.get());
+    egress_mau->apply(packet.get());
 
-    if (RegisterAccess::get_clone_mirror_session_id(bm_packet.get()) != 0)
+    // EGRESS CLONE, as in simple_switch: a copy of the packet as the egress
+    // leaves it, with the fields of the field list and the rest of its metadata reset
+    auto clone_mirror_session_id = RegisterAccess::get_clone_mirror_session_id(packet.get());
+    auto clone_field_list = RegisterAccess::get_clone_field_list(packet.get());
+    if (clone_mirror_session_id)
     {
-        WarnIgnored("clones");
-    }
-    if (RegisterAccess::get_recirculate_flag(bm_packet.get()) != 0)
-    {
-        WarnIgnored("recirculation");
+        RegisterAccess::set_clone_mirror_session_id(packet.get(), 0);
+        RegisterAccess::set_clone_field_list(packet.get(), 0);
+        MirroringSessionConfig config;
+        clone_mirror_session_id &= RegisterAccess::MIRROR_SESSION_ID_MASK;
+        if (GetMirroringSession(static_cast<int>(clone_mirror_session_id), &config))
+        {
+            NS_LOG_DEBUG("Cloning packet at egress to session " << clone_mirror_session_id);
+            std::unique_ptr<bm::Packet> clone = packet->clone_with_phv_reset_metadata_ptr();
+            CopyFieldList(*packet, clone.get(), PKT_INSTANCE_TYPE_EGRESS_CLONE, clone_field_list);
+            auto packet_size = packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
+            RegisterAccess::clear_all(clone.get());
+            clone->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
+            SendClone(config, std::move(clone));
+        }
     }
 
     // The egress dropped the packet (mark_to_drop() sets egress_spec)
     if (phv->get_field("standard_metadata.egress_spec").get_uint() == m_dropPort)
     {
         NS_LOG_DEBUG("Packet dropped at the end of the egress");
-        return 0;
+        return;
     }
 
-    // === Deparser
-    deparser->deparse(bm_packet.get());
+    deparser->deparse(packet.get());
 
-    // === Send the packet once the pipeline delay is over (see EnqueueNow())
-    Enqueue(egress_spec, std::move(bm_packet));
-    return 0;
+    // RECIRCULATE: the deparsed packet passes the pipeline again, once the
+    // delay of this pass is over, instead of going to its port
+    auto recirculate_flag = RegisterAccess::get_recirculate_flag(packet.get());
+    if (recirculate_flag)
+    {
+        NS_LOG_DEBUG("Recirculating packet");
+        RegisterAccess::set_recirculate_flag(packet.get(), 0);
+        std::unique_ptr<bm::Packet> copy = packet->clone_no_phv_ptr();
+        CopyFieldList(*packet, copy.get(), PKT_INSTANCE_TYPE_RECIRC, recirculate_flag);
+        size_t packet_size = copy->get_data_size();
+        RegisterAccess::clear_all(copy.get());
+        copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
+        copy->get_phv()->get_field("standard_metadata.packet_length").set(packet_size);
+        copy->set_ingress_length(packet_size);
+        EnqueueRecirculation(std::move(copy));
+        return;
+    }
+
+    // Send the packet once the pipeline delay is over (see EnqueueNow())
+    Enqueue(port, std::move(packet));
 }
 
 void
-P4CorePipeline::WarnIgnored(const std::string& request)
+P4CorePipeline::SendClone(const MirroringSessionConfig& session,
+                          std::unique_ptr<bm::Packet>&& clone)
 {
-    if (!m_warnedAbout.insert(request).second)
+    if (session.mgid_valid)
     {
-        return;
+        NS_LOG_DEBUG("Clone to multicast group " << session.mgid);
+        Multicast(clone.get(), session.mgid);
     }
-    std::cerr << "P4sim warning: switch " << m_p4SwitchId
-              << " runs the pipeline core (P4SwitchArch 3), which ignores " << request
-              << "; the frame goes to its egress_spec only. v1model (P4SwitchArch 0) "
-                 "supports it. Shown once per switch."
-              << std::endl;
+    if (session.egress_port_valid)
+    {
+        NS_LOG_DEBUG("Clone to egress port " << session.egress_port);
+        m_toEgress.emplace_back(session.egress_port, std::move(clone));
+    }
+}
+
+void
+P4CorePipeline::Multicast(bm::Packet* packet, unsigned int mgid)
+{
+    bm::PHV* phv = packet->get_phv();
+    // As on v1model
+    NS_ABORT_MSG_IF(!phv->has_field("intrinsic_metadata.egress_rid"),
+                    "Switch ID " << m_p4SwitchId
+                                 << ": the P4 program has no field intrinsic_metadata.egress_rid");
+    bm::Field& f_rid = phv->get_field("intrinsic_metadata.egress_rid");
+    // As in simple_switch, the LAG hash of the P4 program (lag_hash in
+    // standard_metadata) selects the member port of each LAG in the group
+    uint64_t lag_hash = 0;
+    if (phv->has_field("intrinsic_metadata.lag_hash"))
+    {
+        lag_hash = phv->get_field("intrinsic_metadata.lag_hash").get<uint64_t>();
+    }
+    const auto pre_out = m_pre->replicate({mgid, lag_hash});
+    auto packet_size = packet->get_register(RegisterAccess::PACKET_LENGTH_REG_IDX);
+    for (const auto& out : pre_out)
+    {
+        NS_LOG_DEBUG("Replicating packet on port " << out.egress_port);
+        f_rid.set(out.rid);
+        std::unique_ptr<bm::Packet> copy = packet->clone_with_phv_ptr();
+        RegisterAccess::clear_all(copy.get());
+        copy->set_register(RegisterAccess::PACKET_LENGTH_REG_IDX, packet_size);
+        m_toEgress.emplace_back(out.egress_port, std::move(copy));
+    }
+}
+
+void
+P4CorePipeline::CopyFieldList(const bm::Packet& packet,
+                              bm::Packet* copy,
+                              PktInstanceType type,
+                              int fieldListId)
+{
+    bm::PHV* phv_copy = copy->get_phv();
+    phv_copy->reset_metadata();
+    this->get_field_list(fieldListId)->copy_fields_between_phvs(phv_copy, packet.get_phv());
+    phv_copy->get_field("standard_metadata.instance_type").set(type);
+}
+
+void
+P4CorePipeline::ReenterIngress(std::unique_ptr<bm::Packet>&& packet)
+{
+    Process(std::move(packet));
 }
 
 int
@@ -238,7 +411,8 @@ P4CorePipeline::swap_notify_()
 void
 P4CorePipeline::reset_target_state_()
 {
-    NS_LOG_DEBUG("Resetting target-specific state, not supported.");
+    NS_LOG_DEBUG("Resetting the target-specific state: the multicast groups");
+    get_component<bm::McSimplePreLAG>()->reset_state();
 }
 
 void
