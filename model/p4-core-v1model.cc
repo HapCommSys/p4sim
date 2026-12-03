@@ -435,6 +435,12 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
     if (recirculate_flag)
     {
         NS_LOG_DEBUG("Recirculating packet");
+        if (!CountReentry(*bm_packet))
+        {
+            // Recirculated without end at this point in time: dropped
+            EgressDone(static_cast<uint32_t>(out_port));
+            return;
+        }
         int field_list_id = recirculate_flag;
         RegisterAccess::set_recirculate_flag(bm_packet.get(), 0);
         bm::FieldList* field_list = this->get_field_list(field_list_id);
@@ -780,6 +786,10 @@ P4CoreV1model::HandleIngressPipeline()
     if (resubmit_flag)
     {
         NS_LOG_DEBUG("Resubmitting packet");
+        if (!CountReentry(*bm_packet))
+        {
+            return; // resubmitted without end at this point in time: dropped
+        }
 
         // get the packet ready for being parsed again at the beginning of
         // ingress
@@ -1306,6 +1316,13 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
     if (recirculate_flag)
     {
         NS_LOG_DEBUG("Recirculating packet (VOQ path)");
+        if (!CountReentry(*bm_packet))
+        {
+            // Recirculated without end at this point in time: dropped
+            NoteEgressDrop(outPort);
+            ScheduleTmNotifyTxDone(outPort, Time(0), TmTxOutcome::DROPPED);
+            return;
+        }
         int field_list_id = recirculate_flag;
         RegisterAccess::set_recirculate_flag(bm_packet.get(), 0);
         bm::FieldList* field_list = this->get_field_list(field_list_id);

@@ -333,6 +333,12 @@ P4CorePsa::EventDrivenEgressDequeue(uint32_t port)
     if (out_port == PSA_PORT_RECIRCULATE)
     {
         NS_LOG_DEBUG("PSA: recirculating packet");
+        if (!CountReentry(*bm_packet))
+        {
+            // Recirculated without end at this point in time: dropped
+            EgressDone(static_cast<uint32_t>(out_port));
+            return;
+        }
         phv->reset();
         phv->reset_header_stacks();
         phv->reset_metadata();
@@ -715,6 +721,10 @@ P4CorePsa::HandleIngressPipeline()
     if (resubmit)
     {
         NS_LOG_DEBUG("Resubmitting packet");
+        if (!CountReentry(*bm_packet))
+        {
+            return; // resubmitted without end at this point in time: dropped
+        }
 
         bm_packet->restore_buffer_state(packet_in_state);
         phv->reset_metadata();

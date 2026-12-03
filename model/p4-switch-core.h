@@ -678,7 +678,9 @@ class P4SwitchCore : public bm::Switch
      * @brief Let the ingress pipeline take the packets in the input buffer as
      * the pipeline rate allows: at once if the rate is 0 or the pipeline is
      * idle, otherwise when the pipeline is free again. Call it after each push
-     * into the input buffer.
+     * into the input buffer. Without a rate, a packet that a pass puts back
+     * into the input buffer (resubmit) enters the ingress once that pass is
+     * over: the passes do not nest.
      */
     void StartIngress();
 
@@ -690,6 +692,23 @@ class P4SwitchCore : public bm::Switch
     {
         return 0;
     }
+
+    /// How often a packet and its copies may go back into the ingress
+    /// (resubmit, recirculation) at one point in time. Without SwitchRate, a
+    /// resubmitted pass takes no simulated time, nor does a recirculated one
+    /// without PipelineDelay: a program that resubmits or recirculates without
+    /// end would never let the simulation go on. See CountReentry().
+    static constexpr uint32_t MAX_REENTRIES = 4096;
+
+    /**
+     * @brief Count that a packet goes back into the ingress (resubmit,
+     * recirculation); call it before it goes back
+     * @param packet the packet, or its copy that goes back
+     * @return false if the packet and its copies (same packet ID) went back
+     *         MAX_REENTRIES times at this point in time: the core drops it,
+     *         with a warning on stderr the first time
+     */
+    bool CountReentry(const bm::Packet& packet);
 
     /**
      * @brief Put a packet into the egress queues once the pipeline delay is over
@@ -908,6 +927,12 @@ class P4SwitchCore : public bm::Switch
     Time m_ingressServiceTime; //!< 1/SwitchRate, the pipeline's time per packet; 0 = no limit
     Time m_ingressFreeAt;      //!< when the pipeline can take the next packet
     EventId m_ingressEvent;    //!< the pending ServeIngress()
+    bool m_inIngress{false};   //!< StartIngress() runs the ingress, without a rate
+
+    Time m_reentryTime; //!< the point in time of m_reentries
+    /// CountReentry(): how often each packet went back into the ingress at
+    /// m_reentryTime, by packet ID
+    std::unordered_map<uint64_t, uint32_t> m_reentries;
 
     /**
      * @brief Put the packets whose pipeline delay is over into the egress queues,

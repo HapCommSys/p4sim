@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <pthread.h>
 #include <sstream>
 #include <tuple>
 
@@ -585,6 +586,165 @@ StfTestCase::DoRun()
 }
 
 /**
+ * What loop.stf cannot check about the limit of P4SwitchCore::MAX_REENTRIES:
+ * frames that go back into the ingress without end give one warning per switch,
+ * also on the VOQ path; and a loop in which time goes on is no such loop: with
+ * PipelineDelay or SwitchRate, each pass takes time, and a frame that goes back
+ * more often than the limit still leaves. Host 0 sends two frames of
+ * p4src/loop (v1model) at 1 and 2 ms, and at 3 ms one that the program
+ * forwards at once. The simulation runs on a thread with a stack of 1 MB:
+ * without a rate, the ingress takes a resubmitted packet after the pass that
+ * resubmitted it, and an ingress that nested the passes instead would need
+ * some 4 MB for 4096 resubmits.
+ */
+class ReentryTestCase : public TestCase
+{
+  public:
+    /**
+     * @param name what the case checks
+     * @param attribute an attribute of the switch to set, or empty
+     * @param value its value
+     * @param etherType 0x9001: the ingress resubmits the two frames, 0x9002:
+     *        the egress recirculates them
+     * @param times how often each goes back; 0xffff without end
+     * @param leave true if the two frames leave the switch, false if it drops them
+     */
+    ReentryTestCase(const std::string& name,
+                    const std::string& attribute,
+                    const std::string& value,
+                    uint16_t etherType,
+                    uint16_t times,
+                    bool leave)
+        : TestCase("v1model: " + name),
+          m_attribute(attribute),
+          m_value(value),
+          m_etherType(etherType),
+          m_times(times),
+          m_leave(leave)
+    {
+    }
+
+  private:
+    static constexpr size_t STACK_BYTES = 1 << 20; ///< the stack of the simulation's thread
+
+    void DoRun() override
+    {
+        pthread_attr_t attributes;
+        pthread_attr_init(&attributes);
+        pthread_attr_setstacksize(&attributes, STACK_BYTES);
+        pthread_t thread;
+        int error = pthread_create(
+            &thread,
+            &attributes,
+            [](void* self) -> void* {
+                static_cast<ReentryTestCase*>(self)->Simulate();
+                return nullptr;
+            },
+            this);
+        pthread_attr_destroy(&attributes);
+        NS_TEST_ASSERT_MSG_EQ(error, 0, "Cannot start the thread of the simulation");
+        pthread_join(thread, nullptr);
+    }
+
+    /// The case, on the thread of DoRun()
+    void Simulate()
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        Ptr<Node> switchNode = CreateObject<Node>();
+        Ptr<Node> hostNode = CreateObject<Node>();
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+        sw->SetAttribute("JsonPath",
+                         StringValue(CreateDataDirFilename("p4src/loop/loop_v1model.json")));
+        sw->SetAttribute("FlowTablePath", StringValue(""));
+        sw->SetAttribute("BmLogLevel", StringValue("off"));
+        if (!m_attribute.empty())
+        {
+            sw->SetAttribute(m_attribute, StringValue(m_value));
+        }
+        switchNode->AddDevice(sw);
+        std::vector<Ptr<SimpleNetDevice>> hosts;
+        for (uint32_t i = 0; i < 2; i++)
+        {
+            Ptr<SimpleChannel> channel = CreateObject<SimpleChannel>();
+            Ptr<SimpleNetDevice> port = CreateObject<SimpleNetDevice>();
+            Ptr<SimpleNetDevice> host = CreateObject<SimpleNetDevice>();
+            port->SetAddress(Mac48Address::Allocate());
+            port->SetAttribute("DataRate", DataRateValue(DataRate("1Gbps")));
+            host->SetAddress(Mac48Address::Allocate());
+            port->SetChannel(channel);
+            host->SetChannel(channel);
+            switchNode->AddDevice(port);
+            hostNode->AddDevice(host);
+            sw->AddBridgePort(port);
+            hosts.push_back(host);
+        }
+        hosts[1]->SetPromiscReceiveCallback(MakeCallback(&ReentryTestCase::Receive, this));
+        sw->Initialize();
+        for (uint8_t i = 0; i < 3; i++)
+        {
+            // How often the frame goes back, then its number
+            uint8_t payload[] = {static_cast<uint8_t>(m_times >> 8),
+                                 static_cast<uint8_t>(m_times & 0xff),
+                                 0,
+                                 static_cast<uint8_t>(i + 1)};
+            Simulator::Schedule(MilliSeconds(1 + i),
+                                &SimpleNetDevice::SendFrom,
+                                hosts[0],
+                                Create<Packet>(payload, sizeof(payload)),
+                                Mac48Address("00:00:00:00:00:00"),
+                                Mac48Address("00:00:00:00:00:01"),
+                                i < 2 ? m_etherType : 0x9000);
+        }
+
+        std::ostringstream captured;
+        std::streambuf* stderrBuffer = std::cerr.rdbuf(captured.rdbuf());
+        Simulator::Stop(MilliSeconds(50));
+        Simulator::Run();
+        std::cerr.rdbuf(stderrBuffer);
+        Simulator::Destroy(); // on this thread, which created the simulator
+
+        uint32_t warnings = 0;
+        const std::string text = captured.str();
+        for (size_t at = text.find("went back into the ingress"); at != std::string::npos;
+             at = text.find("went back into the ingress", at + 1))
+        {
+            warnings++;
+        }
+        const uint32_t frames = m_leave ? 3 : 1;
+        const uint32_t expectedWarnings = m_leave ? 0 : 1;
+        NS_TEST_EXPECT_MSG_EQ(m_received, frames, "Frames that reached host 1");
+        NS_TEST_EXPECT_MSG_EQ(warnings,
+                              expectedWarnings,
+                              "Warnings about a packet that goes back without end; stderr:\n"
+                                  << text);
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    bool Receive(Ptr<NetDevice>,
+                 Ptr<const Packet>,
+                 uint16_t,
+                 const Address&,
+                 const Address&,
+                 NetDevice::PacketType)
+    {
+        m_received++;
+        return true;
+    }
+
+    std::string m_attribute; ///< an attribute of the switch, or empty
+    std::string m_value;     ///< its value
+    uint16_t m_etherType;    ///< the EtherType of the two frames
+    uint16_t m_times;        ///< how often each goes back
+    bool m_leave;            ///< the two frames leave the switch
+    uint32_t m_received{0};  ///< the frames that reached host 1
+};
+
+/**
  * The ingress port of a frame from a host on a switched-Ethernet port: the .stf
  * files send their frames through bridge ports. Each of three hosts, one per
  * port, sends a broadcast frame that is not IPv4, which p4src/forward sends on
@@ -982,6 +1142,51 @@ static class P4PacketTestSuite : public TestSuite
         AddTestCase(
             new StfTestCase("recirculate", "v1model", P4SWITCH_ARCH_V1MODEL, "recirculate.stf"),
             P4SIM_TEST_QUICK);
+        // A frame that goes back into the ingress without end is dropped after
+        // P4SwitchCore::MAX_REENTRIES times at one point in time
+        AddTestCase(new StfTestCase("loop", "v1model", P4SWITCH_ARCH_V1MODEL, "loop.stf"),
+                    P4SIM_TEST_QUICK);
+        AddTestCase(new StfTestCase("loop", "psa", P4SWITCH_ARCH_PSA, "loop_psa.stf"),
+                    P4SIM_TEST_QUICK);
+        const std::vector<
+            std::tuple<std::string, std::string, std::string, uint16_t, uint16_t, bool>>
+            reentries = {
+                {"frames resubmitted without end: dropped, one warning",
+                 "",
+                 "",
+                 0x9001,
+                 0xffff,
+                 false},
+                {"frames recirculated without end: dropped, one warning",
+                 "",
+                 "",
+                 0x9002,
+                 0xffff,
+                 false},
+                {"frames recirculated without end on the VOQ path: dropped, one warning",
+                 "EnableVoqFabric",
+                 "true",
+                 0x9002,
+                 0xffff,
+                 false},
+                {"with PipelineDelay, frames recirculated 5000 times leave",
+                 "PipelineDelay",
+                 "1us",
+                 0x9002,
+                 5000,
+                 true},
+                {"with SwitchRate, frames resubmitted 5000 times leave",
+                 "SwitchRate",
+                 "1000000",
+                 0x9001,
+                 5000,
+                 true},
+            };
+        for (const auto& [name, attribute, value, etherType, times, leave] : reentries)
+        {
+            AddTestCase(new ReentryTestCase(name, attribute, value, etherType, times, leave),
+                        P4SIM_TEST_QUICK);
+        }
         AddTestCase(new StfTestCase("clone", "v1model", P4SWITCH_ARCH_V1MODEL, "clone.stf"),
                     P4SIM_TEST_QUICK);
         AddTestCase(new StfTestCase("clone", "v1model", P4SWITCH_ARCH_V1MODEL, "clone_mc.stf"),

@@ -1,0 +1,22 @@
+# loop.stf for PSA (loop_psa.p4): the switch drops a packet once it has gone
+# back into the ingress P4SwitchCore::MAX_REENTRIES (4096) times at one point
+# in time. EtherType 9001: the ingress resubmits the frame without end (PSA
+# cannot count the resubmits), 9002: it recirculates the frame as often as the
+# first 16 bits after the Ethernet header say, ffff without end, and counts the
+# recirculations in the low 16 bits of the source MAC. Each frame comes alone;
+# the last one shows that the switch still forwards.
+
+at 1000
+packet 0 000000000001 000000000000 9001  0000 0001   # A, resubmitted without end: dropped
+at 1100
+packet 0 000000000001 000000000000 9002  1000 0002   # B, recirculated 4096 times
+at 1200
+packet 0 000000000001 000000000000 9002  1001 0003   # C, 4097 times: dropped
+at 1300
+packet 0 000000000001 000000000000 9002  ffff 0004   # D, without end: dropped
+at 1400
+packet 0 000000000001 000000000000 9000  0000 0005   # E, neither
+
+#        dst          src          type
+expect 1 000000000001 000000001000 9002  1000 0002   # B
+expect 1 000000000001 000000000000 9000  0000 0005   # E

@@ -51,7 +51,13 @@ packets. The pipeline core sends a frame to its port after the pipeline (and
   switch: an idle pipeline takes a packet at once, and packets that arrive while
   it is busy wait in the input buffer, or are dropped (`MacRxDrop`) when it is
   full. Resubmitted and recirculated passes count too. With the default, 0, only
-  the links limit the traffic, as in a hardware switch.
+  the links limit the traffic, as in a hardware switch. A resubmitted pass then
+  takes no simulated time, nor does a recirculated one without `PipelineDelay`,
+  so a packet and its copies go back into the ingress at most
+  `P4SwitchCore::MAX_REENTRIES` (4096) times at one point in time. Further
+  copies are dropped, with a warning on stderr, so that a program that
+  resubmits or recirculates without end cannot stop the simulation; BMv2 would
+  pass such a packet for ever.
 - **`PipelineDelay`** adds a fixed latency to every packet instead and does not
   change the throughput.
 - **`TransferBufferSize`** stands for the port queue after the egress of a
