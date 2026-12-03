@@ -20,7 +20,8 @@
  * A test passes if every port sends exactly the frames expected on it, in that
  * order. The switch has three ports, 0 to 2.
  *
- * On v1model and PSA, these commands of simple_switch_CLI configure multicast:
+ * On v1model, PSA and the pipeline core, these commands of simple_switch_CLI
+ * configure multicast:
  *   mc_mgrp_create <group>                       create a multicast group
  *   mc_node_create <rid> <port>... [| <lag>...]  create a node; nodes get the handles 0, 1, ...
  *   mc_node_associate <group> <node handle>      add a node to a group
@@ -349,11 +350,11 @@ StfTestCase::ApplyMcCommands(Ptr<P4SwitchNetDevice> sw) const
     {
         return "";
     }
-    // v1model and PSA have a packet replication engine
+    // v1model, PSA and the pipeline core have a packet replication engine
     auto pre = sw->GetCore()->get_component<bm::McSimplePreLAG>();
     if (!pre)
     {
-        return m_stf + ": the multicast commands need v1model or PSA";
+        return m_stf + ": the multicast commands need v1model, PSA or the pipeline core";
     }
     for (const StfMcCommand& mc : m_mcCommands)
     {
@@ -827,116 +828,6 @@ class RandomSeedTestCase : public TestCase
     }
 };
 
-/**
- * The pipeline core has no packet replication engine and no second pass. A
- * program that asks it for multicast, a clone, resubmit or recirculation gets
- * one warning on stderr per switch. Each run sends two frames of the same
- * EtherType into a switch that runs one of the v1model test programs.
- */
-class PipelineWarningTestCase : public TestCase
-{
-  public:
-    /**
-     * @param json the program, relative to the test folder
-     * @param etherType the EtherType of the two frames
-     * @param request the request that the warning names
-     * @param expected how often the warning must appear: 1, or 0 if the frames ask
-     * for nothing
-     */
-    PipelineWarningTestCase(const std::string& json,
-                            uint16_t etherType,
-                            const std::string& request,
-                            uint32_t expected)
-        : TestCase(Name(json, etherType, request, expected)),
-          m_json(json),
-          m_etherType(etherType),
-          m_request(request),
-          m_expected(expected)
-    {
-    }
-
-  private:
-    static std::string Name(const std::string& json,
-                            uint16_t etherType,
-                            const std::string& request,
-                            uint32_t expected)
-    {
-        std::string program = json.substr(json.rfind('/') + 1);
-        program = program.substr(0, program.rfind('.'));
-        std::ostringstream name;
-        name << "pipeline: " << (expected ? "one warning" : "no warning") << " about " << request
-             << ", EtherType " << std::hex << etherType << " into " << program;
-        return name.str();
-    }
-
-    void DoRun() override
-    {
-        SetDataDir(NS_TEST_SOURCEDIR);
-        Ptr<Node> switchNode = CreateObject<Node>();
-        Ptr<Node> hostNode = CreateObject<Node>();
-        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
-        sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_PIPELINE));
-        sw->SetAttribute("JsonPath", StringValue(CreateDataDirFilename(m_json)));
-        sw->SetAttribute("FlowTablePath", StringValue(""));
-        switchNode->AddDevice(sw);
-        std::vector<Ptr<SimpleNetDevice>> hosts;
-        for (uint32_t i = 0; i < N_PORTS; i++)
-        {
-            Ptr<SimpleChannel> channel = CreateObject<SimpleChannel>();
-            Ptr<SimpleNetDevice> port = CreateObject<SimpleNetDevice>();
-            Ptr<SimpleNetDevice> host = CreateObject<SimpleNetDevice>();
-            port->SetAddress(Mac48Address::Allocate());
-            port->SetAttribute("DataRate", DataRateValue(DataRate("1Gbps")));
-            host->SetAddress(Mac48Address::Allocate());
-            port->SetChannel(channel);
-            host->SetChannel(channel);
-            switchNode->AddDevice(port);
-            hostNode->AddDevice(host);
-            sw->AddBridgePort(port);
-            hosts.push_back(host);
-        }
-        sw->Initialize();
-        for (uint8_t i = 0; i < 2; i++)
-        {
-            uint8_t payload[] = {0, 0, 0, static_cast<uint8_t>(i + 1)};
-            Simulator::Schedule(MilliSeconds(1 + i),
-                                &SimpleNetDevice::SendFrom,
-                                hosts[0],
-                                Create<Packet>(payload, sizeof(payload)),
-                                Mac48Address("00:00:00:00:00:00"),
-                                Mac48Address("00:00:00:00:00:01"),
-                                m_etherType);
-        }
-
-        std::ostringstream captured;
-        std::streambuf* stderrBuffer = std::cerr.rdbuf(captured.rdbuf());
-        Simulator::Stop(Seconds(1));
-        Simulator::Run();
-        std::cerr.rdbuf(stderrBuffer);
-        Simulator::Destroy();
-
-        const std::string text = captured.str();
-        const std::string warning = "which ignores " + m_request + ";";
-        uint32_t found = 0;
-        for (size_t at = text.find(warning); at != std::string::npos;
-             at = text.find(warning, at + 1))
-        {
-            found++;
-        }
-        NS_TEST_EXPECT_MSG_EQ(found, m_expected, "Warnings on stderr: \"" << text << "\"");
-    }
-
-    void DoTeardown() override
-    {
-        Simulator::Destroy();
-    }
-
-    std::string m_json;    ///< the program
-    uint16_t m_etherType;  ///< the EtherType of the frames
-    std::string m_request; ///< the request that the warning names
-    uint32_t m_expected;   ///< how often the warning must appear
-};
-
 /// Every architecture runs the same program, p4src/forward, with the same .stf
 /// files (the pipeline core runs forward_v1model); p4src/drop checks mark_to_drop()
 /// in the ingress and in the egress on v1model and the pipeline core; p4src/priority checks the
@@ -944,8 +835,9 @@ class PipelineWarningTestCase : public TestCase
 /// p4src/clone its clones (also to a multicast group), p4src/primitives digest(), hash() with max 0
 /// and random() with lo > hi, p4src/lag the LAG member that its multicast picks, and
 /// p4src/bounds register, counter and meter indices out of bounds and a frame that
-/// truncate() makes shorter than an Ethernet header; the pipeline core warns once
-/// about the multicast, clones, resubmit and recirculation that it ignores
+/// truncate() makes shorter than an Ethernet header. The pipeline core runs the resubmit,
+/// recirculation, clone and LAG programs too; without egress queues, its egress clones and
+/// recirculated frames leave in another order (*_pipeline.stf)
 static class P4PacketTestSuite : public TestSuite
 {
   public:
@@ -1010,20 +902,20 @@ static class P4PacketTestSuite : public TestSuite
         // The timestamps and the parser error that the switch writes for the program
         AddTestCase(new StfTestCase("metadata", "v1model", P4SWITCH_ARCH_V1MODEL, "timestamps.stf"),
                     P4SIM_TEST_QUICK);
-        // The pipeline core warns about the requests it ignores (EtherTypes as in
-        // the .stf files of these programs)
-        const std::vector<std::tuple<std::string, uint16_t, std::string, uint32_t>> warnings = {
-            {"p4src/clone/clone_v1model.json", 0x9000, "clones", 0},
-            {"p4src/clone/clone_v1model.json", 0x9001, "clones", 1}, // at the ingress
-            {"p4src/clone/clone_v1model.json", 0x9002, "clones", 1}, // at the egress
-            {"p4src/lag/lag_v1model.json", 0x9000, "multicast (mcast_grp)", 1},
-            {"p4src/resubmit/resubmit_v1model.json", 0x9002, "resubmit", 1},
-            {"p4src/recirculate/recirculate_v1model.json", 0x9002, "recirculation", 1},
-        };
-        for (const auto& [json, etherType, request, expected] : warnings)
+        // The pipeline core: multicast, clones, resubmit and recirculation
+        // (the v1model programs), and a program that passes a frame without end
+        for (const auto& [program, stf] : std::vector<std::pair<std::string, std::string>>{
+                 {"resubmit", "resubmit.stf"},
+                 {"recirculate", "recirculate_pipeline.stf"},
+                 {"clone", "clone_pipeline.stf"},
+                 {"clone", "clone_mc_pipeline.stf"},
+                 {"clone", "clone_loop_pipeline.stf"},
+                 {"lag", "lag.stf"},
+             })
         {
-            AddTestCase(new PipelineWarningTestCase(json, etherType, request, expected),
-                        P4SIM_TEST_QUICK);
+            AddTestCase(
+                new StfTestCase(program, "pipeline", P4SWITCH_ARCH_PIPELINE, stf, "v1model"),
+                P4SIM_TEST_QUICK);
         }
     }
 } g_p4PacketTestSuite;

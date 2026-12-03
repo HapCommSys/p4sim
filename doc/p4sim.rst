@@ -160,10 +160,13 @@ Scope and Limitations
   meters of v1model programs do; only v1model direct meters (``direct_meter``)
   measure the wall clock, as in BMv2.
 * The pipeline core (``P4SwitchArch`` 3) has no output queue: a congested port
-  can lose frames.  It has no packet replication engine either: multicast
-  (``mcast_grp``), clones, resubmit and recirculation have no effect, and the
-  frame goes to ``egress_spec`` only.  The switch warns on stderr, once for
-  each of them, when the P4 program asks for one.
+  can lose frames, and the egress runs right after the ingress.  An egress
+  clone therefore leaves with its original, after one ``PipelineDelay`` (on
+  v1model after two).  Copies of one packet for the same switched-Ethernet
+  port meet there, and only the first leaves.  A frame and its copies make at
+  most 4096 passes at one point in time, so that a program that resubmits or
+  clones without end cannot stop the simulation.  The queue commands of
+  ``simple_switch_CLI`` change nothing.
 * The Thrift server of a switch runs in its own thread.  It starts with
   ``StartThriftServer`` or with the first runtime CLI that runs on the switch.
   Use the runtime CLIs before and after the simulation, and ``P4Controller``
@@ -448,7 +451,7 @@ Troubleshooting
 Validation
 **********
 
-The module has 23 test suites with 240 test cases, from unit tests of
+The module has 24 test suites with 278 test cases, from unit tests of
 single classes to packet tests that send frames through a switch and check the
 frames that leave it (``p4-packet``, with test files in the format of p4c's
 STF).  Among them:

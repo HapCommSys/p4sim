@@ -14,6 +14,8 @@ packet 0 000000000001 000000000000 9002  00000003   # C, clone at the egress
 packet 0 000000000001 000000000000 9003  00000004   # D, clone to session 6
 packet 0 000000000001 000000000000 9004  00000005   # E, clone at the ingress, keeping meta.tag
 packet 0 000000000001 000000000000 9005  00000006   # F, clone at the ingress to session 0
+packet 0 000000000001 000000000000 9007  00000007   # G, clone at the egress, keeping meta.tag
+packet 0 000000000001 000000000000 9008  00000008   # H, resubmitted once
 
 #        dst          src          type
 expect 1 000000000001 0000000000ab 9000  00000001   # the original frames
@@ -22,7 +24,10 @@ expect 1 000000000001 0000000000ab 9002  00000003
 expect 1 000000000001 0000000000ab 9003  00000004
 expect 1 000000000001 0000000000ab 9004  00000005
 expect 1 000000000001 0000000000ab 9005  00000006
+expect 1 000000000001 0000000000ab 9007  00000007
+expect 1 000000000001 0000000000ab 9008  00000008   # H: a normal packet in the egress
 expect 2 000000000101 000000000000 9001  00000002   # B's clone: ingress clone, meta.tag not kept
 expect 2 000000000101 0000000000ab 9004  00000005   # E's clone: ingress clone, meta.tag kept
 expect 2 000000000101 000000000000 9005  00000006   # F's clone: ingress clone
 expect 2 000000000201 000000000000 9002  00000003   # C's clone: egress clone, made after the others
+expect 2 000000000201 0000000000ab 9007  00000007   # G's clone: egress clone, meta.tag kept

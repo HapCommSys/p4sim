@@ -15,7 +15,10 @@
  * - A frame that passes the pipeline more than once is delayed on every pass:
  *   a frame recirculated twice by 3 PipelineDelays, an ingress clone like its
  *   original, an egress clone (which goes back to the traffic manager) by one
- *   PipelineDelay more than its original.
+ *   PipelineDelay more than its original. A resubmitted frame passes the
+ *   ingress again at once and is delayed once. The same on the pipeline core,
+ *   except for the egress clone: without egress queues, its egress runs before
+ *   the delay, and the clone leaves with its original.
  * - A switch with packets in its pipeline can be destroyed: the packets are
  *   freed with it, and none of them leaves it afterwards.
  */
@@ -263,6 +266,7 @@ class PipelinePassesTestCase : public TestCase
     /**
      * Constructor
      * \param name the name of the case
+     * \param arch P4SWITCH_ARCH_V1MODEL or P4SWITCH_ARCH_PIPELINE
      * \param program the v1model program in p4src/<program>/
      * \param etherType the EtherType of the one frame that host 0 sends; its
      *        low bits select what the program does with it
@@ -271,11 +275,13 @@ class PipelinePassesTestCase : public TestCase
      * \param passes0 the same for host 0, where the clones go
      */
     PipelinePassesTestCase(const std::string& name,
+                           uint32_t arch,
                            const std::string& program,
                            uint16_t etherType,
                            const std::vector<uint32_t>& passes1,
                            const std::vector<uint32_t>& passes0)
         : TestCase(name),
+          m_arch(arch),
           m_program(program),
           m_etherType(etherType),
           m_passes{passes0, passes1}
@@ -317,7 +323,7 @@ class PipelinePassesTestCase : public TestCase
     void Run(Time delay, std::vector<Time> arrivals[2])
     {
         Network net =
-            Build({"v1model", P4SWITCH_ARCH_V1MODEL, false, 0, "10Gbps", 1},
+            Build({"v1model", m_arch, false, 0, "10Gbps", 1},
                   CreateDataDirFilename("p4src/" + m_program + "/" + m_program + "_v1model.json"),
                   delay);
         // clone_v1model.p4 clones to mirroring session 5: back to port 0, so
@@ -344,6 +350,7 @@ class PipelinePassesTestCase : public TestCase
         Simulator::Destroy();
     }
 
+    uint32_t m_arch;                   ///< P4SwitchArch
     std::string m_program;             ///< the v1model program in p4src/<program>/
     uint16_t m_etherType;              ///< the EtherType of the frame
     std::vector<uint32_t> m_passes[2]; ///< passes of each frame arriving at host 0, host 1
@@ -404,29 +411,56 @@ static class P4PipelineDelayTestSuite : public TestSuite
                                       Time(0)),
             P4SIM_TEST_QUICK);
         // recirculate_v1model.p4: EtherType 0x9002 recirculates a frame twice.
-        // clone_v1model.p4: 0x9001 clones it at the end of the ingress, 0x9002
-        // at the end of the egress. The original goes to host 1, the clone to
-        // host 0.
-        AddTestCase(new PipelinePassesTestCase("v1model: a frame recirculated twice is delayed "
-                                               "on each of its 3 passes",
-                                               "recirculate",
-                                               0x9002,
-                                               {3},
-                                               {}),
-                    P4SIM_TEST_QUICK);
-        AddTestCase(new PipelinePassesTestCase("v1model: an ingress clone is delayed once, as "
-                                               "its original",
-                                               "clone",
-                                               0x9001,
-                                               {1},
-                                               {1}),
-                    P4SIM_TEST_QUICK);
+        // resubmit_v1model.p4: 0x9002 resubmits it twice. clone_v1model.p4:
+        // 0x9001 clones it at the end of the ingress, 0x9002 at the end of the
+        // egress. The original goes to host 1, the clone to host 0.
+        for (const auto& [name, arch] : {std::make_pair("v1model", P4SWITCH_ARCH_V1MODEL),
+                                         std::make_pair("pipeline", P4SWITCH_ARCH_PIPELINE)})
+        {
+            const std::string archName = name;
+            AddTestCase(new PipelinePassesTestCase(archName +
+                                                       ": a frame recirculated twice is delayed "
+                                                       "on each of its 3 passes",
+                                                   arch,
+                                                   "recirculate",
+                                                   0x9002,
+                                                   {3},
+                                                   {}),
+                        P4SIM_TEST_QUICK);
+            AddTestCase(new PipelinePassesTestCase(archName +
+                                                       ": a frame resubmitted twice is delayed "
+                                                       "once",
+                                                   arch,
+                                                   "resubmit",
+                                                   0x9002,
+                                                   {1},
+                                                   {}),
+                        P4SIM_TEST_QUICK);
+            AddTestCase(new PipelinePassesTestCase(archName +
+                                                       ": an ingress clone is delayed once, as "
+                                                       "its original",
+                                                   arch,
+                                                   "clone",
+                                                   0x9001,
+                                                   {1},
+                                                   {1}),
+                        P4SIM_TEST_QUICK);
+        }
         AddTestCase(new PipelinePassesTestCase("v1model: an egress clone is delayed once more "
                                                "than its original",
+                                               P4SWITCH_ARCH_V1MODEL,
                                                "clone",
                                                0x9002,
                                                {1},
                                                {2}),
+                    P4SIM_TEST_QUICK);
+        AddTestCase(new PipelinePassesTestCase("pipeline: an egress clone is delayed once, as "
+                                               "its original",
+                                               P4SWITCH_ARCH_PIPELINE,
+                                               "clone",
+                                               0x9002,
+                                               {1},
+                                               {1}),
                     P4SIM_TEST_QUICK);
         AddTestCase(new PipelineDelayTeardownTestCase, P4SIM_TEST_QUICK);
     }

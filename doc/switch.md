@@ -44,8 +44,16 @@ the output queues (`QueueBufferSize` packets each) until its port is free;
 [event-driven-tm-scheduler.md](event-driven-tm-scheduler.md) describes how a port
 takes its next frame. PNA takes the same path with an input buffer of 1024
 packets. The pipeline core sends a frame to its port after the pipeline (and
-`PipelineDelay`), without input buffer or output queues. The attributes of
-`P4SwitchNetDevice` set the timing:
+`PipelineDelay`), without input buffer or output queues: its egress runs right
+after the ingress, for the frame and for each copy that the packet replication
+engine makes (multicast groups, clones). A resubmitted packet passes the ingress
+again at once, a recirculated one after the `PipelineDelay` of its pass. Copies
+of one packet for the same port therefore reach it at the same time: a
+switched-Ethernet port sends the first and drops the others. A frame and its
+copies make at most `P4CorePipeline::MAX_PASSES` (4096) passes at one point in
+time; further copies are dropped, with a warning, so that a program that
+resubmits, recirculates without a delay or clones without end cannot stop the
+simulation. The attributes of `P4SwitchNetDevice` set the timing:
 
 - **`SwitchRate`** (v1model and PSA) models a slower switch, such as a software
   switch: an idle pipeline takes a packet at once, and packets that arrive while
@@ -70,9 +78,9 @@ packets. The pipeline core sends a frame to its port after the pipeline (and
 
 The flow-table file (`FlowTablePath`) holds commands of `simple_switch_CLI`
 (v1model and the pipeline core), `psa_switch_CLI` (PSA) or `bm_CLI` (PNA). On
-v1model and PSA, besides the table commands, it can use `mirroring_add`,
-`mirroring_add_mc`, `set_queue_depth` and `set_queue_rate`, and on v1model
-`mirroring_delete`: BMv2 1.15.8's `psa_switch_CLI` stops at `mirroring_delete`, as
+v1model, PSA and the pipeline core, besides the table commands, it can use
+`mirroring_add` and `mirroring_add_mc`, on v1model and PSA `set_queue_depth` and
+`set_queue_rate`, and on v1model and the pipeline core `mirroring_delete`: BMv2 1.15.8's `psa_switch_CLI` stops at `mirroring_delete`, as
 at any failed mirroring command, and skips the rest of the file. P4sim prints the
 commands that fail, with the file and the line; a flow-table file that cannot be
 opened ends the simulation. Empty lines and lines that start with `#` are skipped.

@@ -19,8 +19,10 @@
 // The "simple_switch" Thrift service of BMv2's simple_switch, which
 // simple_switch_CLI uses for its own commands (mirroring_add, set_queue_depth,
 // get_time_elapsed, ...). The handler follows BMv2 1.15.8
-// (targets/simple_switch/thrift/src/SimpleSwitch_server.cpp), on the v1model core.
+// (targets/simple_switch/thrift/src/SimpleSwitch_server.cpp), on the v1model
+// core and on the pipeline core, which has no egress queues.
 
+#include "ns3/p4-core-pipeline.h"
 #include "ns3/p4-core-v1model.h"
 
 #include "ns3/log.h"
@@ -38,7 +40,10 @@ namespace {
 
 class SimpleSwitchHandler : virtual public sswitch_runtime::SimpleSwitchIf {
 public:
-  explicit SimpleSwitchHandler(P4CoreV1model *core) : m_core(core) {}
+  // queues: the core's egress queues; nullptr on the pipeline core, whose
+  // queue RPCs then change nothing and return -1
+  SimpleSwitchHandler(P4SwitchCore *core, P4CoreV1model *queues)
+      : m_core(core), m_queues(queues) {}
 
   // deprecated, use the mirroring_session_* RPCs instead
   int32_t mirroring_mapping_add(const int32_t mirror_id,
@@ -108,40 +113,58 @@ public:
                                           const int32_t priority,
                                           const int32_t depth_pkts) override {
     NS_LOG_FUNCTION(this << port_num << priority << depth_pkts);
-    return m_core->SetEgressPriorityQueueDepth(
+    if (!m_queues) {
+      return NoQueues("set_egress_priority_queue_depth");
+    }
+    return m_queues->SetEgressPriorityQueueDepth(
         port_num, priority, static_cast<uint32_t>(depth_pkts));
   }
 
   int32_t set_egress_queue_depth(const int32_t port_num,
                                  const int32_t depth_pkts) override {
     NS_LOG_FUNCTION(this << port_num << depth_pkts);
-    return m_core->SetEgressQueueDepth(port_num,
+    if (!m_queues) {
+      return NoQueues("set_egress_queue_depth");
+    }
+    return m_queues->SetEgressQueueDepth(port_num,
                                        static_cast<uint32_t>(depth_pkts));
   }
 
   int32_t set_all_egress_queue_depths(const int32_t depth_pkts) override {
     NS_LOG_FUNCTION(this << depth_pkts);
-    return m_core->SetAllEgressQueueDepths(static_cast<uint32_t>(depth_pkts));
+    if (!m_queues) {
+      return NoQueues("set_all_egress_queue_depths");
+    }
+    return m_queues->SetAllEgressQueueDepths(static_cast<uint32_t>(depth_pkts));
   }
 
   int32_t set_egress_priority_queue_rate(const int32_t port_num,
                                          const int32_t priority,
                                          const int64_t rate_pps) override {
     NS_LOG_FUNCTION(this << port_num << priority << rate_pps);
-    return m_core->SetEgressPriorityQueueRate(port_num, priority,
+    if (!m_queues) {
+      return NoQueues("set_egress_priority_queue_rate");
+    }
+    return m_queues->SetEgressPriorityQueueRate(port_num, priority,
                                               static_cast<uint64_t>(rate_pps));
   }
 
   int32_t set_egress_queue_rate(const int32_t port_num,
                                 const int64_t rate_pps) override {
     NS_LOG_FUNCTION(this << port_num << rate_pps);
-    return m_core->SetEgressQueueRate(port_num,
+    if (!m_queues) {
+      return NoQueues("set_egress_queue_rate");
+    }
+    return m_queues->SetEgressQueueRate(port_num,
                                       static_cast<uint64_t>(rate_pps));
   }
 
   int32_t set_all_egress_queue_rates(const int64_t rate_pps) override {
     NS_LOG_FUNCTION(this << rate_pps);
-    return m_core->SetAllEgressQueueRates(static_cast<uint64_t>(rate_pps));
+    if (!m_queues) {
+      return NoQueues("set_all_egress_queue_rates");
+    }
+    return m_queues->SetAllEgressQueueRates(static_cast<uint64_t>(rate_pps));
   }
 
   // The clock of the switch is the simulation clock: the time since the switch
@@ -157,13 +180,19 @@ public:
   }
 
 private:
+  static int32_t NoQueues(const char *rpc) {
+    NS_LOG_WARN(rpc << ": the pipeline core has no egress queues");
+    return -1;
+  }
+
   static void ThrowSessionNotFound() {
     sswitch_runtime::InvalidMirroringOperation e;
     e.code = sswitch_runtime::MirroringOperationErrorCode::SESSION_NOT_FOUND;
     throw e;
   }
 
-  P4CoreV1model *m_core;
+  P4SwitchCore *m_core;    // the switch
+  P4CoreV1model *m_queues; // its egress queues, or nullptr
 };
 
 } // namespace
@@ -172,7 +201,14 @@ void P4CoreV1model::AddThriftServices() {
   NS_LOG_FUNCTION(this);
   AddThriftService("simple_switch",
                    std::make_shared<sswitch_runtime::SimpleSwitchProcessor>(
-                       std::make_shared<SimpleSwitchHandler>(this)));
+                       std::make_shared<SimpleSwitchHandler>(this, this)));
+}
+
+void P4CorePipeline::AddThriftServices() {
+  NS_LOG_FUNCTION(this);
+  AddThriftService("simple_switch",
+                   std::make_shared<sswitch_runtime::SimpleSwitchProcessor>(
+                       std::make_shared<SimpleSwitchHandler>(this, nullptr)));
 }
 
 } // namespace ns3

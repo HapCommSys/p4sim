@@ -1,0 +1,15 @@
+# A program that resubmits or clones without end, on the pipeline core: a frame
+# and its copies make at most P4CorePipeline::MAX_PASSES passes at one point in
+# time, then further copies are dropped, and the switch goes on with the next
+# frame. Session 5 sends the clones to port 2, but each clone drops itself in
+# the egress after it has made the next clone. The low 4 bits of the EtherType
+# select the operation (see clone_v1model.p4).
+mirroring_add 5 2
+
+packet 0 000000000001 000000000000 9009  00000001   # I, resubmitted without end
+packet 0 000000000001 000000000000 900a  00000002   # J, cloned at the egress without end
+packet 0 000000000001 000000000000 9000  00000003   # A, no clone
+
+#        dst          src          type
+expect 1 000000000001 0000000000ab 900a  00000002   # J itself; I never leaves the ingress
+expect 1 000000000001 0000000000ab 9000  00000003   # A
