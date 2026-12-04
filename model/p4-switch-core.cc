@@ -1346,12 +1346,14 @@ P4SwitchCore::CountReentry(const bm::Packet& packet)
         return true;
     }
     NS_LOG_DEBUG("Switch " << m_p4SwitchId << ": packet " << packet.get_packet_id()
-                           << " went back into the ingress " << MAX_REENTRIES
+                           << " went back into the pipeline " << MAX_REENTRIES
                            << " times at this point in time: dropped");
-    WarnOnce("a packet went back into the ingress (resubmit, recirculation) " +
+    WarnOnce("a packet and its copies went back into the pipeline (resubmit, recirculation, "
+             "egress clone) " +
              std::to_string(MAX_REENTRIES) +
              " times at one point in time; further copies are dropped. Does the program "
-             "resubmit or recirculate without end?");
+             "pass packets on without end? SwitchRate (resubmit) or PipelineDelay "
+             "(recirculation, egress clone) lets each pass take time, without this limit.");
     return false;
 }
 

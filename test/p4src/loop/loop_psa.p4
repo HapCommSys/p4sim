@@ -5,9 +5,11 @@
 // port 1. EtherType 0x9001: the ingress resubmits the frame without end (PSA
 // keeps no metadata across a resubmit, so the program cannot count), 0x9002:
 // the ingress sends it to PSA_PORT_RECIRCULATE as often as the first 16 bits
-// after the Ethernet header say, 0xffff without end; any other: neither. The
-// ingress counts the recirculations in the low 16 bits of the source MAC,
-// which the frame carries from pass to pass.
+// after the Ethernet header say, 0xffff without end, 0x9003: the egress clones
+// it to clone session 5 and drops it, as often as those bits say, so that only
+// the last clone leaves; any other: none of these. The ingress counts the
+// recirculations, and the egress the clones, in the low 16 bits of the source
+// MAC, which the frame carries from pass to pass.
 
 #include <core.p4>
 #include <bmv2/psa.p4>
@@ -70,6 +72,8 @@ parser EgressParserImpl(packet_in pkt, out headers_t hdr, inout empty_t meta,
                         in empty_t normal_meta, in empty_t clone_i2e_meta,
                         in empty_t clone_e2e_meta) {
     state start {
+        pkt.extract(hdr.ethernet);
+        pkt.extract(hdr.loop);
         transition accept;
     }
 }
@@ -77,14 +81,25 @@ parser EgressParserImpl(packet_in pkt, out headers_t hdr, inout empty_t meta,
 control EgressImpl(inout headers_t hdr, inout empty_t meta,
                    in psa_egress_input_metadata_t istd,
                    inout psa_egress_output_metadata_t ostd) {
-    apply { }
+    apply {
+        if (hdr.ethernet.etherType == 0x9003 &&
+            (hdr.loop.times == 0xffff || hdr.ethernet.srcAddr[15:0] < hdr.loop.times)) {
+            hdr.ethernet.srcAddr[15:0] = hdr.ethernet.srcAddr[15:0] + 1;
+            ostd.clone = true;
+            ostd.clone_session_id = (CloneSessionId_t) 16w5;
+            ostd.drop = true;
+        }
+    }
 }
 
 control EgressDeparserImpl(packet_out pkt, out empty_t clone_e2e_meta,
                            out empty_t recirculate_meta, inout headers_t hdr,
                            in empty_t meta, in psa_egress_output_metadata_t istd,
                            in psa_egress_deparser_input_metadata_t edstd) {
-    apply { }
+    apply {
+        pkt.emit(hdr.ethernet);
+        pkt.emit(hdr.loop);
+    }
 }
 
 IngressPipeline(IngressParserImpl(), IngressImpl(), IngressDeparserImpl()) ip;

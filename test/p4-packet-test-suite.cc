@@ -588,10 +588,11 @@ StfTestCase::DoRun()
 
 /**
  * What loop.stf cannot check about the limit of P4SwitchCore::MAX_REENTRIES:
- * frames that go back into the ingress without end give one warning per switch,
- * also on the VOQ path; and a loop in which time goes on is no such loop: with
- * PipelineDelay or SwitchRate, each pass takes time, and a frame that goes back
- * more often than the limit still leaves. Host 0 sends two frames of
+ * frames that go back into the pipeline without end give one warning per
+ * switch, also on the VOQ path; and a loop in which time goes on is no such
+ * loop: with PipelineDelay or SwitchRate, each pass takes time, and a frame
+ * that goes back more often than the limit still leaves. Mirroring session 5
+ * sends the clones to port 1. Host 0 sends two frames of
  * p4src/loop (v1model) at 1 and 2 ms, and at 3 ms one that the program
  * forwards at once. The simulation runs on a thread with a stack of 1 MB:
  * without a rate, the ingress takes a resubmitted packet after the pass that
@@ -606,7 +607,8 @@ class ReentryTestCase : public TestCase
      * @param attribute an attribute of the switch to set, or empty
      * @param value its value
      * @param etherType 0x9001: the ingress resubmits the two frames, 0x9002:
-     *        the egress recirculates them
+     *        the egress recirculates them, 0x9003: the egress clones them and
+     *        drops them
      * @param times how often each goes back; 0xffff without end
      * @param leave true if the two frames leave the switch, false if it drops them
      */
@@ -682,6 +684,9 @@ class ReentryTestCase : public TestCase
         }
         hosts[1]->SetPromiscReceiveCallback(MakeCallback(&ReentryTestCase::Receive, this));
         sw->Initialize();
+        NS_TEST_ASSERT_MSG_EQ(sw->AddMirroringSession(5, 1),
+                              true,
+                              "Cannot add mirroring session 5");
         for (uint8_t i = 0; i < 3; i++)
         {
             // How often the frame goes back, then its number
@@ -707,8 +712,8 @@ class ReentryTestCase : public TestCase
 
         uint32_t warnings = 0;
         const std::string text = captured.str();
-        for (size_t at = text.find("went back into the ingress"); at != std::string::npos;
-             at = text.find("went back into the ingress", at + 1))
+        for (size_t at = text.find("went back into the pipeline"); at != std::string::npos;
+             at = text.find("went back into the pipeline", at + 1))
         {
             warnings++;
         }
@@ -1034,7 +1039,7 @@ static class P4PacketTestSuite : public TestSuite
         AddTestCase(
             new StfTestCase("recirculate", "v1model", P4SWITCH_ARCH_V1MODEL, "recirculate.stf"),
             P4SIM_TEST_QUICK);
-        // A frame that goes back into the ingress without end is dropped after
+        // A frame that goes back into the pipeline without end is dropped after
         // P4SwitchCore::MAX_REENTRIES times at one point in time
         AddTestCase(new StfTestCase("loop", "v1model", P4SWITCH_ARCH_V1MODEL, "loop.stf"),
                     P4SIM_TEST_QUICK);
@@ -1071,6 +1076,26 @@ static class P4PacketTestSuite : public TestSuite
                  "SwitchRate",
                  "1000000",
                  0x9001,
+                 5000,
+                 true},
+                {"frames cloned at the egress and dropped without end: no clone left, one "
+                 "warning",
+                 "",
+                 "",
+                 0x9003,
+                 0xffff,
+                 false},
+                {"frames cloned at the egress and dropped without end on the VOQ path: no clone "
+                 "left, one warning",
+                 "EnableVoqFabric",
+                 "true",
+                 0x9003,
+                 0xffff,
+                 false},
+                {"with PipelineDelay, frames cloned at the egress 5000 times leave",
+                 "PipelineDelay",
+                 "1us",
+                 0x9003,
                  5000,
                  true},
             };

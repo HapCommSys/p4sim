@@ -296,7 +296,9 @@ P4CorePsa::EventDrivenEgressDequeue(uint32_t port)
         MirroringSessionConfig config;
         auto clone_session_id =
             phv->get_field("psa_egress_output_metadata.clone_session_id").get<int>();
-        if (GetMirroringSession(clone_session_id, &config))
+        bool configured = GetMirroringSession(clone_session_id, &config);
+        // The clone goes back into the egress queues: without end, no clone
+        if (configured && CountReentry(*bm_packet))
         {
             NS_LOG_DEBUG("PSA: cloning packet after egress to session " << clone_session_id);
             std::unique_ptr<bm::Packet> packet_copy = bm_packet->clone_no_phv_ptr();
@@ -313,7 +315,7 @@ P4CorePsa::EventDrivenEgressDequeue(uint32_t port)
             if (config.egress_port_valid)
                 Enqueue(config.egress_port, std::move(packet_copy));
         }
-        else
+        else if (!configured)
         {
             NS_LOG_DEBUG("PSA: clone to unconfigured session " << clone_session_id
                                                                << " – no clone created");

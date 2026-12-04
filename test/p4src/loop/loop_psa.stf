@@ -1,10 +1,14 @@
-# loop.stf for PSA (loop_psa.p4): the switch drops a packet once it has gone
-# back into the ingress P4SwitchCore::MAX_REENTRIES (4096) times at one point
-# in time. EtherType 9001: the ingress resubmits the frame without end (PSA
-# cannot count the resubmits), 9002: it recirculates the frame as often as the
-# first 16 bits after the Ethernet header say, ffff without end, and counts the
-# recirculations in the low 16 bits of the source MAC. Each frame comes alone;
-# the last one shows that the switch still forwards.
+# loop.stf for PSA (loop_psa.p4): the switch drops a packet and its copies once
+# they have gone back into the pipeline P4SwitchCore::MAX_REENTRIES (4096) times
+# at one point in time. EtherType 9001: the ingress resubmits the frame without
+# end (PSA cannot count the resubmits), 9002: it recirculates the frame as often
+# as the first 16 bits after the Ethernet header say, ffff without end, and
+# counts the recirculations in the low 16 bits of the source MAC; 9003: the
+# egress clones the frame to session 5 (port 1) and drops it, as often as those
+# bits say, and counts the clones there. Each frame comes alone; E and I show
+# that the switch still forwards.
+
+mirroring_add 5 1
 
 at 1000
 packet 0 000000000001 000000000000 9001  0000 0001   # A, resubmitted without end: dropped
@@ -15,8 +19,18 @@ packet 0 000000000001 000000000000 9002  1001 0003   # C, 4097 times: dropped
 at 1300
 packet 0 000000000001 000000000000 9002  ffff 0004   # D, without end: dropped
 at 1400
-packet 0 000000000001 000000000000 9000  0000 0005   # E, neither
+packet 0 000000000001 000000000000 9000  0000 0005   # E, none of these
+at 1500
+packet 0 000000000001 000000000000 9003  1000 0006   # F, cloned 4096 times
+at 1600
+packet 0 000000000001 000000000000 9003  1001 0007   # G, 4097 times: no clone left
+at 1700
+packet 0 000000000001 000000000000 9003  ffff 0008   # H, without end: no clone left
+at 1800
+packet 0 000000000001 000000000000 9000  0000 0009   # I, none of these
 
 #        dst          src          type
 expect 1 000000000001 000000001000 9002  1000 0002   # B
 expect 1 000000000001 000000000000 9000  0000 0005   # E
+expect 1 000000000001 000000001000 9003  1000 0006   # F
+expect 1 000000000001 000000000000 9000  0000 0009   # I

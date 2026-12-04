@@ -153,7 +153,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "loop_v1model.p4",
-        "line" : 76,
+        "line" : 82,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -168,7 +168,7 @@
   "learn_lists" : [],
   "actions" : [
     {
-      "name" : "loop_v1model54",
+      "name" : "loop_v1model55",
       "id" : 0,
       "runtime_data" : [],
       "primitives" : [
@@ -209,7 +209,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 54,
+            "line" : 55,
             "column" : 12,
             "source_fragment" : "meta.passes = meta.passes + 1"
           }
@@ -224,7 +224,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 55,
+            "line" : 56,
             "column" : 12,
             "source_fragment" : "resubmit_preserving_field_list(0)"
           }
@@ -232,7 +232,7 @@
       ]
     },
     {
-      "name" : "loop_v1model51",
+      "name" : "loop_v1model52",
       "id" : 1,
       "runtime_data" : [],
       "primitives" : [
@@ -250,7 +250,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 51,
+            "line" : 52,
             "column" : 8,
             "source_fragment" : "smeta.egress_spec = 1"
           }
@@ -258,7 +258,7 @@
       ]
     },
     {
-      "name" : "loop_v1model65",
+      "name" : "loop_v1model66",
       "id" : 2,
       "runtime_data" : [],
       "primitives" : [
@@ -299,7 +299,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 65,
+            "line" : 66,
             "column" : 12,
             "source_fragment" : "meta.passes = meta.passes + 1"
           }
@@ -314,7 +314,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 66,
+            "line" : 67,
             "column" : 12,
             "source_fragment" : "recirculate_preserving_field_list(0)"
           }
@@ -322,8 +322,91 @@
       ]
     },
     {
-      "name" : "loop_v1model68",
+      "name" : "loop_v1model70",
       "id" : 3,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["scalars", "metadata_t.passes"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "+",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "metadata_t.passes"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x0001"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0xffff"
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_v1model.p4",
+            "line" : 70,
+            "column" : 12,
+            "source_fragment" : "meta.passes = meta.passes + 1"
+          }
+        },
+        {
+          "op" : "clone_egress_pkt_to_egress",
+          "parameters" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x00000005"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x1"
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_v1model.p4",
+            "line" : 71,
+            "column" : 12,
+            "source_fragment" : "clone_preserving_field_list(CloneType.E2E, 5, 0)"
+          }
+        },
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_v1model.p4",
+            "line" : 72,
+            "column" : 12,
+            "source_fragment" : "mark_to_drop(smeta)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "loop_v1model74",
+      "id" : 4,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -383,7 +466,7 @@
           ],
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 68,
+            "line" : 74,
             "column" : 8,
             "source_fragment" : "hdr.ethernet.srcAddr[15:0] = meta.passes"
           }
@@ -397,18 +480,18 @@
       "id" : 0,
       "source_info" : {
         "filename" : "loop_v1model.p4",
-        "line" : 48,
+        "line" : 49,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
-      "init_table" : "tbl_loop_v1model51",
+      "init_table" : "tbl_loop_v1model52",
       "tables" : [
         {
-          "name" : "tbl_loop_v1model51",
+          "name" : "tbl_loop_v1model52",
           "id" : 0,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 51,
+            "line" : 52,
             "column" : 26,
             "source_fragment" : "="
           },
@@ -420,10 +503,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [1],
-          "actions" : ["loop_v1model51"],
+          "actions" : ["loop_v1model52"],
           "base_default_next" : "node_3",
           "next_tables" : {
-            "loop_v1model51" : "node_3"
+            "loop_v1model52" : "node_3"
           },
           "default_entry" : {
             "action_id" : 1,
@@ -433,11 +516,11 @@
           }
         },
         {
-          "name" : "tbl_loop_v1model54",
+          "name" : "tbl_loop_v1model55",
           "id" : 1,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 54,
+            "line" : 55,
             "column" : 24,
             "source_fragment" : "= meta.passes + 1; ..."
           },
@@ -449,10 +532,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [0],
-          "actions" : ["loop_v1model54"],
+          "actions" : ["loop_v1model55"],
           "base_default_next" : null,
           "next_tables" : {
-            "loop_v1model54" : null
+            "loop_v1model55" : null
           },
           "default_entry" : {
             "action_id" : 0,
@@ -469,7 +552,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 52,
+            "line" : 53,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.etherType == 0x9001 && ..."
           },
@@ -528,7 +611,7 @@
             }
           },
           "false_next" : null,
-          "true_next" : "tbl_loop_v1model54"
+          "true_next" : "tbl_loop_v1model55"
         }
       ]
     },
@@ -537,18 +620,18 @@
       "id" : 1,
       "source_info" : {
         "filename" : "loop_v1model.p4",
-        "line" : 60,
+        "line" : 61,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
       "init_table" : "node_7",
       "tables" : [
         {
-          "name" : "tbl_loop_v1model65",
+          "name" : "tbl_loop_v1model66",
           "id" : 2,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 65,
+            "line" : 66,
             "column" : 24,
             "source_fragment" : "= meta.passes + 1; ..."
           },
@@ -560,10 +643,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [2],
-          "actions" : ["loop_v1model65"],
-          "base_default_next" : "tbl_loop_v1model68",
+          "actions" : ["loop_v1model66"],
+          "base_default_next" : "tbl_loop_v1model74",
           "next_tables" : {
-            "loop_v1model65" : "tbl_loop_v1model68"
+            "loop_v1model66" : "tbl_loop_v1model74"
           },
           "default_entry" : {
             "action_id" : 2,
@@ -573,11 +656,40 @@
           }
         },
         {
-          "name" : "tbl_loop_v1model68",
+          "name" : "tbl_loop_v1model70",
           "id" : 3,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 68,
+            "line" : 70,
+            "column" : 24,
+            "source_fragment" : "= meta.passes + 1; ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [3],
+          "actions" : ["loop_v1model70"],
+          "base_default_next" : "tbl_loop_v1model74",
+          "next_tables" : {
+            "loop_v1model70" : "tbl_loop_v1model74"
+          },
+          "default_entry" : {
+            "action_id" : 3,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_loop_v1model74",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "loop_v1model.p4",
+            "line" : 74,
             "column" : 35,
             "source_fragment" : "="
           },
@@ -588,14 +700,14 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [3],
-          "actions" : ["loop_v1model68"],
+          "action_ids" : [4],
+          "actions" : ["loop_v1model74"],
           "base_default_next" : null,
           "next_tables" : {
-            "loop_v1model68" : null
+            "loop_v1model74" : null
           },
           "default_entry" : {
-            "action_id" : 3,
+            "action_id" : 4,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -609,7 +721,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "loop_v1model.p4",
-            "line" : 63,
+            "line" : 64,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.etherType == 0x9002 && ..."
           },
@@ -667,8 +779,74 @@
               }
             }
           },
-          "true_next" : "tbl_loop_v1model65",
-          "false_next" : "tbl_loop_v1model68"
+          "true_next" : "tbl_loop_v1model66",
+          "false_next" : "node_9"
+        },
+        {
+          "name" : "node_9",
+          "id" : 2,
+          "source_info" : {
+            "filename" : "loop_v1model.p4",
+            "line" : 68,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType == 0x9003 && ..."
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "and",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x9003"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "or",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "==",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["loop", "times"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0xffff"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "<",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["scalars", "metadata_t.passes"]
+                      },
+                      "right" : {
+                        "type" : "field",
+                        "value" : ["loop", "times"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "true_next" : "tbl_loop_v1model70",
+          "false_next" : "tbl_loop_v1model74"
         }
       ]
     }

@@ -693,20 +693,23 @@ class P4SwitchCore : public bm::Switch
         return 0;
     }
 
-    /// How often a packet and its copies may go back into the ingress
-    /// (resubmit, recirculation) at one point in time. Without SwitchRate, a
-    /// resubmitted pass takes no simulated time, nor does a recirculated one
-    /// without PipelineDelay: a program that resubmits or recirculates without
-    /// end would never let the simulation go on. See CountReentry().
+    /// How often a packet and its copies may go back into the pipeline at one
+    /// point in time: into the ingress (resubmit, recirculation), or into the
+    /// egress queues as an egress clone. Without SwitchRate, a resubmitted pass
+    /// takes no simulated time; without PipelineDelay, nor does a recirculated
+    /// one, nor an egress clone that the egress drops again before it reaches a
+    /// port. A program that does so without end would never let the simulation
+    /// go on. See CountReentry().
     static constexpr uint32_t MAX_REENTRIES = 4096;
 
     /**
-     * @brief Count that a packet goes back into the ingress (resubmit,
-     * recirculation); call it before it goes back
-     * @param packet the packet, or its copy that goes back
+     * @brief Count that a packet goes back into the pipeline: into the ingress
+     * (resubmit, recirculation), or into the egress queues as an egress clone;
+     * call it before it goes back
+     * @param packet the packet, or the packet whose egress clones it
      * @return false if the packet and its copies (same packet ID) went back
-     *         MAX_REENTRIES times at this point in time: the core drops it,
-     *         with a warning on stderr the first time
+     *         MAX_REENTRIES times at this point in time: the core drops it, or
+     *         makes no clone, with a warning on stderr the first time
      */
     bool CountReentry(const bm::Packet& packet);
 

@@ -395,7 +395,8 @@ P4CoreV1model::EventDrivenEgressDequeue(uint32_t port)
         clone_mirror_session_id &= RegisterAccess::MIRROR_SESSION_ID_MASK;
         bool is_session_configured =
             GetMirroringSession(static_cast<int>(clone_mirror_session_id), &config);
-        if (is_session_configured)
+        // The clone goes back into the egress queues: without end, no clone
+        if (is_session_configured && CountReentry(*bm_packet))
         {
             std::unique_ptr<bm::Packet> packet_copy =
                 bm_packet->clone_with_phv_reset_metadata_ptr();
@@ -1274,7 +1275,8 @@ P4CoreV1model::TmTransmit(uint32_t outPort, uint8_t priority, std::unique_ptr<Tm
         clone_mirror_session_id &= RegisterAccess::MIRROR_SESSION_ID_MASK;
         bool is_session_configured =
             GetMirroringSession(static_cast<int>(clone_mirror_session_id), &config);
-        if (is_session_configured)
+        // The clone goes back into the egress queues: without end, no clone
+        if (is_session_configured && CountReentry(*bm_packet))
         {
             std::unique_ptr<bm::Packet> packet_copy =
                 bm_packet->clone_with_phv_reset_metadata_ptr();

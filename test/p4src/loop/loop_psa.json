@@ -267,7 +267,26 @@
         {
           "name" : "start",
           "id" : 1,
-          "parser_ops" : [],
+          "parser_ops" : [
+            {
+              "parameters" : [
+                {
+                  "type" : "regular",
+                  "value" : "ethernet"
+                }
+              ],
+              "op" : "extract"
+            },
+            {
+              "parameters" : [
+                {
+                  "type" : "regular",
+                  "value" : "loop"
+                }
+              ],
+              "op" : "extract"
+            }
+          ],
           "transitions" : [
             {
               "type" : "default",
@@ -288,7 +307,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "loop_psa.p4",
-        "line" : 58,
+        "line" : 60,
         "column" : 8,
         "source_fragment" : "IngressDeparserImpl"
       },
@@ -300,11 +319,11 @@
       "id" : 1,
       "source_info" : {
         "filename" : "loop_psa.p4",
-        "line" : 83,
+        "line" : 95,
         "column" : 8,
         "source_fragment" : "EgressDeparserImpl"
       },
-      "order" : [],
+      "order" : ["ethernet", "loop"],
       "primitives" : []
     }
   ],
@@ -463,7 +482,7 @@
       ]
     },
     {
-      "name" : "loop_psa49",
+      "name" : "loop_psa51",
       "id" : 2,
       "runtime_data" : [],
       "primitives" : [
@@ -491,7 +510,7 @@
           ],
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 49,
+            "line" : 51,
             "column" : 12,
             "source_fragment" : "ostd.resubmit = true"
           }
@@ -499,7 +518,7 @@
       ]
     },
     {
-      "name" : "loop_psa52",
+      "name" : "loop_psa54",
       "id" : 3,
       "runtime_data" : [],
       "primitives" : [
@@ -590,9 +609,185 @@
           ],
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 52,
+            "line" : 54,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.srcAddr[15:0] = hdr.ethernet.srcAddr[15:0] + 1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "loop_psa87",
+      "id" : 4,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["ethernet", "srcAddr"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "|",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["ethernet", "srcAddr"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0xffffffff0000"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "expression",
+                            "value" : {
+                              "op" : "&",
+                              "left" : {
+                                "type" : "expression",
+                                "value" : {
+                                  "op" : "+",
+                                  "left" : {
+                                    "type" : "expression",
+                                    "value" : {
+                                      "op" : "&",
+                                      "left" : {
+                                        "type" : "field",
+                                        "value" : ["ethernet", "srcAddr"]
+                                      },
+                                      "right" : {
+                                        "type" : "hexstr",
+                                        "value" : "0xffff"
+                                      }
+                                    }
+                                  },
+                                  "right" : {
+                                    "type" : "hexstr",
+                                    "value" : "0x0001"
+                                  }
+                                }
+                              },
+                              "right" : {
+                                "type" : "hexstr",
+                                "value" : "0xffff"
+                              }
+                            }
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x00000000ffff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 87,
+            "column" : 12,
+            "source_fragment" : "hdr.ethernet.srcAddr[15:0] = hdr.ethernet.srcAddr[15:0] + 1"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["psa_egress_output_metadata", "clone"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "b2d",
+                  "left" : null,
+                  "right" : {
+                    "type" : "bool",
+                    "value" : true
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 88,
+            "column" : 12,
+            "source_fragment" : "ostd.clone = true"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["psa_egress_output_metadata", "clone_session_id"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x0005"
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 89,
+            "column" : 12,
+            "source_fragment" : "ostd.clone_session_id = (CloneSessionId_t) 16w5"
+          }
+        },
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["psa_egress_output_metadata", "drop"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "b2d",
+                  "left" : null,
+                  "right" : {
+                    "type" : "bool",
+                    "value" : true
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 90,
+            "column" : 12,
+            "source_fragment" : "ostd.drop = true"
           }
         }
       ]
@@ -604,7 +799,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "loop_psa.p4",
-        "line" : 43,
+        "line" : 45,
         "column" : 8,
         "source_fragment" : "IngressImpl"
       },
@@ -615,7 +810,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 47,
+            "line" : 49,
             "column" : 8,
             "source_fragment" : "send_to_port(ostd, (PortId_t) 32w1)"
           },
@@ -640,11 +835,11 @@
           }
         },
         {
-          "name" : "tbl_loop_psa49",
+          "name" : "tbl_loop_psa51",
           "id" : 1,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 49,
+            "line" : 51,
             "column" : 26,
             "source_fragment" : "="
           },
@@ -656,10 +851,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [2],
-          "actions" : ["loop_psa49"],
+          "actions" : ["loop_psa51"],
           "base_default_next" : null,
           "next_tables" : {
-            "loop_psa49" : null
+            "loop_psa51" : null
           },
           "default_entry" : {
             "action_id" : 2,
@@ -669,11 +864,11 @@
           }
         },
         {
-          "name" : "tbl_loop_psa52",
+          "name" : "tbl_loop_psa54",
           "id" : 2,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 52,
+            "line" : 54,
             "column" : 39,
             "source_fragment" : "="
           },
@@ -685,10 +880,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [3],
-          "actions" : ["loop_psa52"],
+          "actions" : ["loop_psa54"],
           "base_default_next" : "tbl_send_to_port_0",
           "next_tables" : {
-            "loop_psa52" : "tbl_send_to_port_0"
+            "loop_psa54" : "tbl_send_to_port_0"
           },
           "default_entry" : {
             "action_id" : 3,
@@ -702,7 +897,7 @@
           "id" : 3,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 53,
+            "line" : 55,
             "column" : 12,
             "source_fragment" : "send_to_port(ostd, PSA_PORT_RECIRCULATE)"
           },
@@ -734,7 +929,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 48,
+            "line" : 50,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.etherType == 0x9001"
           },
@@ -752,7 +947,7 @@
               }
             }
           },
-          "true_next" : "tbl_loop_psa49",
+          "true_next" : "tbl_loop_psa51",
           "false_next" : "node_5"
         },
         {
@@ -760,7 +955,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "loop_psa.p4",
-            "line" : 50,
+            "line" : 52,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType == 0x9002 && ..."
           },
@@ -829,7 +1024,7 @@
             }
           },
           "false_next" : null,
-          "true_next" : "tbl_loop_psa52"
+          "true_next" : "tbl_loop_psa54"
         }
       ]
     },
@@ -838,14 +1033,121 @@
       "id" : 1,
       "source_info" : {
         "filename" : "loop_psa.p4",
-        "line" : 77,
+        "line" : 81,
         "column" : 8,
         "source_fragment" : "EgressImpl"
       },
-      "init_table" : null,
-      "tables" : [],
+      "init_table" : "node_10",
+      "tables" : [
+        {
+          "name" : "tbl_loop_psa87",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 87,
+            "column" : 39,
+            "source_fragment" : "= hdr.ethernet.srcAddr[15:0] + 1; ..."
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [4],
+          "actions" : ["loop_psa87"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "loop_psa87" : null
+          },
+          "default_entry" : {
+            "action_id" : 4,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        }
+      ],
       "action_profiles" : [],
-      "conditionals" : []
+      "conditionals" : [
+        {
+          "name" : "node_10",
+          "id" : 2,
+          "source_info" : {
+            "filename" : "loop_psa.p4",
+            "line" : 85,
+            "column" : 12,
+            "source_fragment" : "hdr.ethernet.etherType == 0x9003 && ..."
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "and",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x9003"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "or",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "==",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["loop", "times"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0xffff"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "<",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["ethernet", "srcAddr"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "field",
+                        "value" : ["loop", "times"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_loop_psa87"
+        }
+      ]
     }
   ],
   "checksums" : [],
