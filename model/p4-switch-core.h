@@ -114,6 +114,21 @@ class P4SwitchCore : public bm::Switch
     static std::mt19937_64& LoadingRandomEngine();
 
     /**
+     * @brief Whether direct meters count simulation time
+     *
+     * execute_meter() of v1model and the Meter extern of PSA and PNA always
+     * count simulation time. A direct meter (direct_meter of v1model) runs
+     * inside BMv2's match table, which takes the time from BMv2's meters:
+     * from the first switch on, P4sim makes them count simulation time, if
+     * BMv2 can (patches/bmv2-meter-clock.patch, which install.sh and the
+     * Dockerfile apply). With another BMv2 a direct meter counts wall-clock
+     * time, and a switch whose program has one warns.
+     *
+     * @return true if the installed BMv2 has the patch
+     */
+    static bool DirectMetersCountSimulationTime();
+
+    /**
      * @brief Set the BMv2 log level used by InitializeSwitchFromP4Json()
      * @param level one of "trace", "debug", "info", "notice", "warn", "error",
      *        "critical", "alert", "emerg" or "off" (default). With "off", no
@@ -1078,6 +1093,10 @@ class P4SwitchCore : public bm::Switch
 
     /// Print a warning on stderr, once per switch and text
     void WarnOnce(const std::string& message);
+
+    /// Warn if the program has a direct meter and BMv2's meters count wall-clock
+    /// time (see DirectMetersCountSimulationTime())
+    void CheckDirectMeters();
 
     /// When a frame arrived
     struct Arrival

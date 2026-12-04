@@ -122,11 +122,6 @@ line (bridge ports only, the old timing model) and gets no more changes.
     stage allocation, so p4sim cannot see the stages.
   - The default is 0. No published figure covers the whole pipeline; the
     attribute's help text gives a measured one for scale.
-- **Direct meters count wall-clock time.** BMv2's match tables execute a
-  `direct_meter` in its core with the wall clock, out of reach of P4sim, so its
-  colors depend on how fast the simulation runs. `meter.execute_meter()` and
-  the `Meter` extern of PSA and PNA count simulation time. A fix needs a way to
-  give BMv2's meters another clock.
 - **Runtime CLI during the simulation.** The Thrift server of a switch runs in
   its own thread, so a CLI that runs during the simulation changes the switch
   without synchronisation with it. The CLIs are for before and after the
@@ -186,6 +181,12 @@ the run time in the default build.
     the log is off ([performance.md](performance.md#build-options)). Until then,
     `install.sh` and the `Dockerfile` build BMv2 with
     `patches/bmv2-log-level-check.patch`; a BMv2 installed otherwise lacks it.
+  - Upstream fix for BMv2's meters: a time source (`Meter::set_time_source()`),
+    so that a simulator can give them its clock. BMv2's match tables execute a
+    `direct_meter` themselves, with the wall clock. Until then, `install.sh` and
+    the `Dockerfile` build BMv2 with `patches/bmv2-meter-clock.patch`; with a
+    BMv2 installed otherwise, direct meters count wall-clock time, and the
+    switch warns.
   - Find BMv2 with CMake imported targets instead of the fixed `/usr/local/lib`.
   - `set_pkg_config_env.sh` also writes `boost_system.pc` (Boost 1.83,
     `-lboost_system`), which P4sim does not use; Ubuntu 26.04 has Boost 1.90 and

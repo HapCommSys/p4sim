@@ -37,7 +37,7 @@ namespace
 struct Loaded
 {
     Ptr<P4SwitchNetDevice> sw; //!< the switch
-    std::string errors;        //!< what it printed on stderr
+    std::string errors;        //!< what it printed on stderr, without its own warnings
     std::string dump;          //!< DumpSwitch()
     bool thrift{false};        //!< its Thrift server runs (a runtime CLI ran)
 };
@@ -62,7 +62,17 @@ Load(uint32_t arch,
     std::cerr.rdbuf(cerrBuffer);
     Loaded loaded;
     loaded.sw = sw;
-    loaded.errors = errors.str();
+    // The switch's own warnings ("P4sim warning: switch <n>: ...", such as the
+    // one for a direct meter on the wall clock) are not about the flow table,
+    // and the two switches have different numbers
+    std::istringstream lines(errors.str());
+    for (std::string line; std::getline(lines, line);)
+    {
+        if (line.rfind("P4sim warning: switch ", 0) != 0)
+        {
+            loaded.errors += line + "\n";
+        }
+    }
     loaded.dump = DumpSwitch(*sw->GetCore());
     loaded.thrift = sw->GetCore()->IsThriftServerStarted();
     return loaded;

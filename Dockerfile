@@ -48,19 +48,20 @@ RUN git clone --depth 1 -b v${THRIFT_VERSION} https://github.com/apache/thrift.g
     && rm -rf /tmp/thrift
 
 # BMv2 with its Thrift services (simple_switch, psa_switch, pna_nic), with
-# P4sim's patch that makes its log macros check the log level before they build
-# their message. Only the patch is copied here, so that this layer stays in the
-# build cache until the patch changes.
-COPY patches/bmv2-log-level-check.patch /tmp/
+# P4sim's patches: its log macros check the log level before they build their
+# message, and its meters take their time from P4sim, so that direct meters count
+# simulation time. Only the patches are copied here, so that this layer stays in
+# the build cache until they change.
+COPY patches/bmv2-log-level-check.patch patches/bmv2-meter-clock.patch /tmp/
 RUN git clone --depth 1 -b ${BMV2_VERSION} https://github.com/p4lang/behavioral-model.git /tmp/bmv2 \
     && cd /tmp/bmv2 \
-    && git apply /tmp/bmv2-log-level-check.patch \
+    && git apply /tmp/bmv2-log-level-check.patch /tmp/bmv2-meter-clock.patch \
     && ./autogen.sh \
     && ./configure --with-thrift \
     && make -j${JOBS:-$(nproc)} \
     && make install-strip \
     && ldconfig \
-    && rm -rf /tmp/bmv2 /tmp/bmv2-log-level-check.patch
+    && rm -rf /tmp/bmv2 /tmp/bmv2-log-level-check.patch /tmp/bmv2-meter-clock.patch
 
 # p4c: the driver and the back ends for BMv2 (v1model, PSA, PNA)
 COPY --from=p4c /usr/local/bin/p4c /usr/local/bin/p4c-bm2-ss /usr/local/bin/p4c-bm2-psa \

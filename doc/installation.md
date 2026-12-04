@@ -60,18 +60,25 @@ P4sim, `./ns3 build` is enough.
   ./ns3 build
   ```
 
-- BMv2 gets one patch,
-  [patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch):
-  its log macros check the log level before they build their message. While the
-  BMv2 log is off (`BmLogLevel`, the default), simulations run 1.4 to 1.7 times
-  as fast ([performance.md](performance.md#build-options)); the log itself does
-  not change. The macros are compiled into BMv2's libraries, so the gain needs a
-  BMv2 built with the patch. A BMv2 that an earlier `install.sh` built is rebuilt
-  with it when `install.sh` (or `install.sh bmv2`) runs again; then `./ns3 build`.
+- BMv2 gets two patches:
+  - [patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch):
+    its log macros check the log level before they build their message. While the
+    BMv2 log is off (`BmLogLevel`, the default), simulations run 1.4 to 1.7 times
+    as fast ([performance.md](performance.md#build-options)); the log itself does
+    not change.
+  - [patches/bmv2-meter-clock.patch](../patches/bmv2-meter-clock.patch): its
+    meters take their time from P4sim, so that direct meters (`direct_meter`)
+    count simulation time, as the other meters do
+    ([switch.md](switch.md#time-and-random-numbers-in-the-p4-program)).
+
+  Both change code that is compiled into BMv2's libraries, so they need a BMv2
+  built with them. A BMv2 that an earlier `install.sh` built is rebuilt with them
+  when `install.sh` (or `install.sh bmv2`) runs again; then `./ns3 build`.
 - If a BMv2 is installed in `/usr/local` already, for example by p4lang/tutorials,
-  `install.sh` uses it; `BMV2_REBUILD=1` replaces it by BMv2 1.15.8 with the patch.
-  P4sim works with an unpatched BMv2, only slower. A BMv2 elsewhere, such as the
-  package `p4lang-bmv2` in `/usr`, is not used.
+  `install.sh` uses it; `BMV2_REBUILD=1` replaces it by BMv2 1.15.8 with the
+  patches. P4sim works with an unpatched BMv2: it runs slower, and its direct
+  meters count wall-clock time (a switch whose program has one warns). A BMv2
+  elsewhere, such as the package `p4lang-bmv2` in `/usr`, is not used.
 - With a Python virtual environment or conda active: `install.sh` installs BMv2's
   Python modules for the system Python, but the runtime CLIs run the `python3`
   found first in `PATH`, so that environment needs the package `thrift`
@@ -130,16 +137,19 @@ Check that BMv2 is installed:
 simple_switch --version
 ```
 
-This BMv2 is built without P4sim's patch for its log macros
-([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch)) and
+This BMv2 is built without P4sim's patches
+([patches/bmv2-log-level-check.patch](../patches/bmv2-log-level-check.patch),
+[patches/bmv2-meter-clock.patch](../patches/bmv2-meter-clock.patch)) and
 without optimisation (`-O0`): P4sim works with it, but runs slower
-([performance.md](performance.md#build-options)). To rebuild it with both, once
-P4sim is cloned (step 3), use the options of the tutorials' script
+([performance.md](performance.md#build-options)), and its direct meters count
+wall-clock time. To rebuild it with the patches and optimisation, once P4sim is
+cloned (step 3), use the options of the tutorials' script
 (`install-p4dev-v8.sh`) without its `CXXFLAGS`:
 
 ```bash
 cd ~/src/behavioral-model
 git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-log-level-check.patch
+git apply ~/workdir/ns3.39/contrib/p4sim/patches/bmv2-meter-clock.patch
 ./configure --with-pi --with-thrift --with-python_prefix=$HOME/src/p4dev-python-venv
 make
 sudo make install-strip

@@ -1,0 +1,23 @@
+# A direct meter (direct_meter) counts simulation time too (op 6 of
+# primitives_v1model.p4), with a BMv2 that has patches/bmv2-meter-clock.patch.
+# The meter of the table entry (index 0, the only entry) has the rates of
+# meter.stf, and the frames come at the same times, so they get the same
+# colours. On the wall clock, the frames would pass the meter within
+# microseconds of each other, and the last one would be red.
+
+meter_set_rates MyIngress.policer 0 0.001:1 0.002:2
+
+at 1000
+packet 0 000000000001 000000000000 9006  00000006   # peak 2 -> 1, committed 1 -> 0
+at 1100
+packet 0 000000000001 000000000000 9006  00000006   # peak 1 -> 0, committed empty
+at 1200
+packet 0 000000000001 000000000000 9006  00000006   # peak empty
+at 3000
+packet 0 000000000001 000000000000 9006  00000006   # both refilled
+
+#        dst          src          type
+expect 1 000000000001 000000000000 9006  00000006   # green, 0
+expect 1 000000000001 000000000001 9006  00000006   # yellow, 1
+expect 1 000000000001 000000000002 9006  00000006   # red, 2
+expect 1 000000000001 000000000000 9006  00000006   # green

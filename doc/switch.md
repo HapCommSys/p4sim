@@ -406,9 +406,14 @@ and run number (`RngSeedManager`, `--RngSeed`, `--RngRun`):
   So each switch draws its own numbers, a switch created during the simulation
   does not change those of the others, and another run gives other numbers.
 - `meter.execute_meter()` of v1model and the `Meter` extern of PSA and PNA
-  count simulation time from time 0. Direct meters (`direct_meter`) do not:
-  BMv2 runs them with the wall clock, so their colors depend on how fast the
-  simulation runs.
+  count simulation time from time 0. Direct meters (`direct_meter`) count
+  simulation time from the time their switch loaded its program, if BMv2 has
+  [patches/bmv2-meter-clock.patch](../patches/bmv2-meter-clock.patch), as
+  `install.sh` and the `Dockerfile` build it. BMv2 runs a direct meter inside
+  its match table, so P4sim gives all of BMv2's meters the simulation time as
+  their clock. With another BMv2 a direct meter counts wall-clock time, so its
+  colors depend on how fast the simulation runs, and the switch warns once per
+  direct meter when it loads the program.
 
 ## Timing on the wire
 
