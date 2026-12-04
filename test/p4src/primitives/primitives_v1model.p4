@@ -16,6 +16,8 @@
 //      source MAC
 //   5  mtr.execute_meter() at index 0: the color goes into the low byte of
 //      the source MAC
+//   6  table metered, whose only entry (EtherType 0x9006) has the direct
+//      meter policer: the color goes into the low byte of the source MAC
 
 #include <core.p4>
 #include <v1model.p4>
@@ -56,6 +58,18 @@ control MyVerifyChecksum(inout headers_t hdr, inout metadata_t meta) {
 control MyIngress(inout headers_t hdr, inout metadata_t meta,
                   inout standard_metadata_t smeta) {
     meter(1, MeterType.packets) mtr;
+    direct_meter<bit<8>>(MeterType.packets) policer;
+
+    action read_color() {
+        policer.read(meta.color);
+    }
+
+    table metered {
+        key = { hdr.ethernet.etherType : exact; }
+        actions = { read_color; }
+        meters = policer;
+        const entries = { 0x9006 : read_color(); }
+    }
 
     apply {
         smeta.egress_spec = 1;
@@ -72,6 +86,9 @@ control MyIngress(inout headers_t hdr, inout metadata_t meta,
             hdr.ethernet.srcAddr[31:0] = meta.r32;
         } else if (hdr.ethernet.etherType[3:0] == 5) {
             mtr.execute_meter(32w0, meta.color);
+            hdr.ethernet.srcAddr[7:0] = meta.color;
+        } else if (hdr.ethernet.etherType[3:0] == 6) {
+            metered.apply();
             hdr.ethernet.srcAddr[7:0] = meta.color;
         }
     }

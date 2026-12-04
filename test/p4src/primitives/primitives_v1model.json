@@ -124,7 +124,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "primitives_v1model.p4",
-        "line" : 89,
+        "line" : 106,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -138,7 +138,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "primitives_v1model.p4",
-        "line" : 58,
+        "line" : 60,
         "column" : 32,
         "source_fragment" : "mtr"
       },
@@ -146,6 +146,22 @@
       "size" : 1,
       "rate_count" : 2,
       "type" : "packets"
+    },
+    {
+      "name" : "MyIngress.policer",
+      "id" : 1,
+      "source_info" : {
+        "filename" : "primitives_v1model.p4",
+        "line" : 61,
+        "column" : 44,
+        "source_fragment" : "policer"
+      },
+      "is_direct" : true,
+      "rate_count" : 2,
+      "type" : "packets",
+      "size" : 1,
+      "binding" : "MyIngress.metered",
+      "result_target" : ["scalars", "metadata_t.color"]
     }
   ],
   "counter_arrays" : [],
@@ -169,7 +185,7 @@
       "name" : "learn_t",
       "source_info" : {
         "filename" : "primitives_v1model.p4",
-        "line" : 63,
+        "line" : 77,
         "column" : 31,
         "source_fragment" : "{ hdr.ethernet.srcAddr }"
       },
@@ -183,8 +199,20 @@
   ],
   "actions" : [
     {
-      "name" : "primitives_v1model63",
+      "name" : "NoAction",
       "id" : 0,
+      "runtime_data" : [],
+      "primitives" : []
+    },
+    {
+      "name" : "MyIngress.read_color",
+      "id" : 1,
+      "runtime_data" : [],
+      "primitives" : []
+    },
+    {
+      "name" : "primitives_v1model77",
+      "id" : 2,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -201,7 +229,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 63,
+            "line" : 77,
             "column" : 33,
             "source_fragment" : "hdr.ethernet.srcAddr"
           }
@@ -220,7 +248,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 63,
+            "line" : 77,
             "column" : 12,
             "source_fragment" : "digest<learn_t>(1, { hdr.ethernet.srcAddr })"
           }
@@ -228,8 +256,8 @@
       ]
     },
     {
-      "name" : "primitives_v1model65",
-      "id" : 1,
+      "name" : "primitives_v1model79",
+      "id" : 3,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -246,7 +274,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 65,
+            "line" : 79,
             "column" : 54,
             "source_fragment" : "hdr.ethernet.srcAddr"
           }
@@ -273,7 +301,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 65,
+            "line" : 79,
             "column" : 12,
             "source_fragment" : "hash(meta.h, HashAlgorithm.crc16, 16w7, { hdr.ethernet.srcAddr }, 32w0)"
           }
@@ -335,7 +363,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 66,
+            "line" : 80,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.srcAddr[15:0] = meta.h"
           }
@@ -343,8 +371,8 @@
       ]
     },
     {
-      "name" : "primitives_v1model68",
-      "id" : 2,
+      "name" : "primitives_v1model82",
+      "id" : 4,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -365,7 +393,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 68,
+            "line" : 82,
             "column" : 12,
             "source_fragment" : "random(meta.r, 8w10, 8w5)"
           }
@@ -427,7 +455,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 69,
+            "line" : 83,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.srcAddr[7:0] = meta.r"
           }
@@ -435,8 +463,8 @@
       ]
     },
     {
-      "name" : "primitives_v1model71",
-      "id" : 3,
+      "name" : "primitives_v1model85",
+      "id" : 5,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -457,7 +485,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 71,
+            "line" : 85,
             "column" : 12,
             "source_fragment" : "random(meta.r32, 32w0, 32w0xffffffff)"
           }
@@ -519,7 +547,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 72,
+            "line" : 86,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.srcAddr[31:0] = meta.r32"
           }
@@ -527,8 +555,8 @@
       ]
     },
     {
-      "name" : "primitives_v1model74",
-      "id" : 4,
+      "name" : "primitives_v1model88",
+      "id" : 6,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -549,7 +577,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 74,
+            "line" : 88,
             "column" : 12,
             "source_fragment" : "mtr.execute_meter(32w0, meta.color)"
           }
@@ -611,7 +639,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 75,
+            "line" : 89,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.srcAddr[7:0] = meta.color"
           }
@@ -619,8 +647,77 @@
       ]
     },
     {
-      "name" : "primitives_v1model61",
-      "id" : 5,
+      "name" : "primitives_v1model92",
+      "id" : 7,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["ethernet", "srcAddr"]
+            },
+            {
+              "type" : "expression",
+              "value" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "|",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["ethernet", "srcAddr"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0xffffffffff00"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "expression",
+                        "value" : {
+                          "op" : "&",
+                          "left" : {
+                            "type" : "field",
+                            "value" : ["scalars", "metadata_t.color"]
+                          },
+                          "right" : {
+                            "type" : "hexstr",
+                            "value" : "0xffffffffffff"
+                          }
+                        }
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x0000000000ff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "source_info" : {
+            "filename" : "primitives_v1model.p4",
+            "line" : 92,
+            "column" : 12,
+            "source_fragment" : "hdr.ethernet.srcAddr[7:0] = meta.color"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "primitives_v1model75",
+      "id" : 8,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -637,7 +734,7 @@
           ],
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 61,
+            "line" : 75,
             "column" : 8,
             "source_fragment" : "smeta.egress_spec = 1"
           }
@@ -651,18 +748,18 @@
       "id" : 0,
       "source_info" : {
         "filename" : "primitives_v1model.p4",
-        "line" : 56,
+        "line" : 58,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
-      "init_table" : "tbl_primitives_v1model61",
+      "init_table" : "tbl_primitives_v1model75",
       "tables" : [
         {
-          "name" : "tbl_primitives_v1model61",
+          "name" : "tbl_primitives_v1model75",
           "id" : 0,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 61,
+            "line" : 75,
             "column" : 26,
             "source_fragment" : "="
           },
@@ -673,25 +770,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [5],
-          "actions" : ["primitives_v1model61"],
+          "action_ids" : [8],
+          "actions" : ["primitives_v1model75"],
           "base_default_next" : "node_3",
           "next_tables" : {
-            "primitives_v1model61" : "node_3"
+            "primitives_v1model75" : "node_3"
           },
           "default_entry" : {
-            "action_id" : 5,
+            "action_id" : 8,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_primitives_v1model63",
+          "name" : "tbl_primitives_v1model77",
           "id" : 1,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 63,
+            "line" : 77,
             "column" : 12,
             "source_fragment" : "digest<learn_t>(1, { hdr.ethernet.srcAddr })"
           },
@@ -702,25 +799,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [0],
-          "actions" : ["primitives_v1model63"],
+          "action_ids" : [2],
+          "actions" : ["primitives_v1model77"],
           "base_default_next" : null,
           "next_tables" : {
-            "primitives_v1model63" : null
+            "primitives_v1model77" : null
           },
           "default_entry" : {
-            "action_id" : 0,
+            "action_id" : 2,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_primitives_v1model65",
+          "name" : "tbl_primitives_v1model79",
           "id" : 2,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 65,
+            "line" : 79,
             "column" : 12,
             "source_fragment" : "hash(meta.h, HashAlgorithm.crc16, 16w7, { hdr.ethernet.srcAddr }, 32w0); ..."
           },
@@ -731,25 +828,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [1],
-          "actions" : ["primitives_v1model65"],
+          "action_ids" : [3],
+          "actions" : ["primitives_v1model79"],
           "base_default_next" : null,
           "next_tables" : {
-            "primitives_v1model65" : null
+            "primitives_v1model79" : null
           },
           "default_entry" : {
-            "action_id" : 1,
+            "action_id" : 3,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_primitives_v1model68",
+          "name" : "tbl_primitives_v1model82",
           "id" : 3,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 68,
+            "line" : 82,
             "column" : 12,
             "source_fragment" : "random(meta.r, 8w10, 8w5); ..."
           },
@@ -760,25 +857,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [2],
-          "actions" : ["primitives_v1model68"],
+          "action_ids" : [4],
+          "actions" : ["primitives_v1model82"],
           "base_default_next" : null,
           "next_tables" : {
-            "primitives_v1model68" : null
+            "primitives_v1model82" : null
           },
           "default_entry" : {
-            "action_id" : 2,
+            "action_id" : 4,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_primitives_v1model71",
+          "name" : "tbl_primitives_v1model85",
           "id" : 4,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 71,
+            "line" : 85,
             "column" : 12,
             "source_fragment" : "random(meta.r32, 32w0, 32w0xffffffff); ..."
           },
@@ -789,25 +886,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [3],
-          "actions" : ["primitives_v1model71"],
+          "action_ids" : [5],
+          "actions" : ["primitives_v1model85"],
           "base_default_next" : null,
           "next_tables" : {
-            "primitives_v1model71" : null
+            "primitives_v1model85" : null
           },
           "default_entry" : {
-            "action_id" : 3,
+            "action_id" : 5,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_primitives_v1model74",
+          "name" : "tbl_primitives_v1model88",
           "id" : 5,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 74,
+            "line" : 88,
             "column" : 12,
             "source_fragment" : "mtr.execute_meter(32w0, meta.color); ..."
           },
@@ -818,14 +915,101 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [4],
-          "actions" : ["primitives_v1model74"],
+          "action_ids" : [6],
+          "actions" : ["primitives_v1model88"],
           "base_default_next" : null,
           "next_tables" : {
-            "primitives_v1model74" : null
+            "primitives_v1model88" : null
           },
           "default_entry" : {
-            "action_id" : 4,
+            "action_id" : 6,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "MyIngress.metered",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "primitives_v1model.p4",
+            "line" : 67,
+            "column" : 10,
+            "source_fragment" : "metered"
+          },
+          "key" : [
+            {
+              "match_type" : "exact",
+              "name" : "hdr.ethernet.etherType",
+              "target" : ["ethernet", "etherType"],
+              "mask" : null
+            }
+          ],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : "MyIngress.policer",
+          "action_ids" : [1, 0],
+          "actions" : ["MyIngress.read_color", "NoAction"],
+          "base_default_next" : "tbl_primitives_v1model92",
+          "next_tables" : {
+            "MyIngress.read_color" : "tbl_primitives_v1model92",
+            "NoAction" : "tbl_primitives_v1model92"
+          },
+          "default_entry" : {
+            "action_id" : 0,
+            "action_const" : false,
+            "action_data" : [],
+            "action_entry_const" : false
+          },
+          "entries" : [
+            {
+              "source_info" : {
+                "filename" : "primitives_v1model.p4",
+                "line" : 71,
+                "column" : 26,
+                "source_fragment" : "0x9006 : read_color()"
+              },
+              "match_key" : [
+                {
+                  "match_type" : "exact",
+                  "key" : "0x9006"
+                }
+              ],
+              "action_entry" : {
+                "action_id" : 1,
+                "action_data" : []
+              },
+              "priority" : 1
+            }
+          ]
+        },
+        {
+          "name" : "tbl_primitives_v1model92",
+          "id" : 7,
+          "source_info" : {
+            "filename" : "primitives_v1model.p4",
+            "line" : 92,
+            "column" : 38,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [7],
+          "actions" : ["primitives_v1model92"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "primitives_v1model92" : null
+          },
+          "default_entry" : {
+            "action_id" : 7,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -839,7 +1023,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 62,
+            "line" : 76,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 1"
           },
@@ -867,7 +1051,7 @@
               }
             }
           },
-          "true_next" : "tbl_primitives_v1model63",
+          "true_next" : "tbl_primitives_v1model77",
           "false_next" : "node_5"
         },
         {
@@ -875,7 +1059,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 64,
+            "line" : 78,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 2"
           },
@@ -903,7 +1087,7 @@
               }
             }
           },
-          "true_next" : "tbl_primitives_v1model65",
+          "true_next" : "tbl_primitives_v1model79",
           "false_next" : "node_7"
         },
         {
@@ -911,7 +1095,7 @@
           "id" : 2,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 67,
+            "line" : 81,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 3"
           },
@@ -939,7 +1123,7 @@
               }
             }
           },
-          "true_next" : "tbl_primitives_v1model68",
+          "true_next" : "tbl_primitives_v1model82",
           "false_next" : "node_9"
         },
         {
@@ -947,7 +1131,7 @@
           "id" : 3,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 70,
+            "line" : 84,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 4"
           },
@@ -975,7 +1159,7 @@
               }
             }
           },
-          "true_next" : "tbl_primitives_v1model71",
+          "true_next" : "tbl_primitives_v1model85",
           "false_next" : "node_11"
         },
         {
@@ -983,7 +1167,7 @@
           "id" : 4,
           "source_info" : {
             "filename" : "primitives_v1model.p4",
-            "line" : 73,
+            "line" : 87,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 5"
           },
@@ -1011,8 +1195,44 @@
               }
             }
           },
+          "true_next" : "tbl_primitives_v1model88",
+          "false_next" : "node_13"
+        },
+        {
+          "name" : "node_13",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "primitives_v1model.p4",
+            "line" : 90,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType[3:0] == 6"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x0f"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x06"
+              }
+            }
+          },
           "false_next" : null,
-          "true_next" : "tbl_primitives_v1model74"
+          "true_next" : "MyIngress.metered"
         }
       ]
     },
@@ -1021,7 +1241,7 @@
       "id" : 1,
       "source_info" : {
         "filename" : "primitives_v1model.p4",
-        "line" : 80,
+        "line" : 97,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },

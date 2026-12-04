@@ -163,8 +163,11 @@ Scope and Limitations
   ``InternetChecksum`` and ``Random`` (BMv2's, in ``utils/psa_externs``).  p4c
   does not compile ``DirectCounter`` and ``DirectMeter``, or a ``Counter`` in a
   PNA program, for BMv2 yet.  Their meters measure simulation time, as the
-  meters of v1model programs do; only v1model direct meters (``direct_meter``)
-  measure the wall clock, as in BMv2.
+  meters of v1model programs do.  v1model direct meters (``direct_meter``)
+  measure simulation time only with a BMv2 built with
+  ``patches/bmv2-meter-clock.patch`` (``install.sh`` and the ``Dockerfile``
+  apply it); with another BMv2 they measure the wall clock, and the switch
+  warns.
 * The pipeline core (``P4SwitchArch`` 3) has no output queue: a congested port
   can lose frames, and the egress runs right after the ingress.  An egress
   clone therefore leaves with its original, after one ``PipelineDelay`` (on
@@ -457,7 +460,7 @@ Troubleshooting
 Validation
 **********
 
-The module has 24 test suites with 288 test cases, from unit tests of
+The module has 24 test suites with 291 test cases, from unit tests of
 single classes to packet tests that send frames through a switch and check the
 frames that leave it (``p4-packet``, with test files in the format of p4c's
 STF).  Among them:

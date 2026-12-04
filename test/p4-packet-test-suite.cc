@@ -14,7 +14,9 @@
  *   counter <name> <index> <packets>   after the run, counter <name>[<index>] has
  *                                      counted <packets> packets (runtime API)
  *   meter_set_rates <name> <index> <rate>:<burst>...   as in simple_switch_CLI: the rates
- *       of meter <name>[<index>] in units per microsecond, the lowest first
+ *       of meter <name>[<index>] in units per microsecond, the lowest first; the meter
+ *       of a direct meter's table entry has the index of the entry (the const entries
+ *       of a table have 0, 1, ... in program order)
  *   at <time>   the following frames are sent at <time> microseconds (default 1000)
  * Spaces in <hex> are ignored. Frames of the same time are sent in file order.
  * A test passes if every port sends exactly the frames expected on it, in that
@@ -43,6 +45,7 @@
 #include <pthread.h>
 #include <sstream>
 #include <tuple>
+#include <type_traits>
 
 using namespace ns3;
 
@@ -50,6 +53,21 @@ namespace
 {
 
 constexpr uint32_t N_PORTS = 3;
+
+/// Whether BMv2's meters take a time source (patches/bmv2-meter-clock.patch),
+/// found here apart from P4SwitchCore::DirectMetersCountSimulationTime()
+template <typename M, typename = void>
+struct MetersTakeTimeSource : std::false_type
+{
+};
+
+template <typename M>
+struct MetersTakeTimeSource<M, std::void_t<decltype(&M::set_time_source)>> : std::true_type
+{
+};
+
+/// The installed BMv2 has patches/bmv2-meter-clock.patch
+constexpr bool METER_CLOCK_PATCH = MetersTakeTimeSource<bm::Meter>::value;
 
 /// A "packet" or "expect" command of an .stf file
 struct StfFrame
@@ -993,13 +1011,101 @@ class RandomSeedTestCase : public TestCase
     }
 };
 
+/**
+ * A switch whose program has a direct meter warns once on stderr, naming the
+ * meter, if the meter counts wall-clock time: with a BMv2 that lacks
+ * patches/bmv2-meter-clock.patch. With the patch it does not warn, and a
+ * program without a direct meter never does. One switch loads p4src/primitives
+ * (direct meter MyIngress.policer), one p4src/forward (none), and one swaps
+ * from p4src/forward to p4src/primitives.
+ * P4SwitchCore::DirectMetersCountSimulationTime() must find the patch where
+ * this test does (METER_CLOCK_PATCH).
+ */
+class DirectMeterWarningTestCase : public TestCase
+{
+  public:
+    DirectMeterWarningTestCase()
+        : TestCase("v1model: a direct meter that counts wall-clock time warns once per switch "
+                   "(also after a swap), one that counts simulation time does not")
+    {
+    }
+
+  private:
+    /// A switch with one port that loads \p json
+    Ptr<P4SwitchNetDevice> AddSwitch(const std::string& json, bool enableSwap)
+    {
+        Ptr<Node> node = CreateObject<Node>();
+        Ptr<P4SwitchNetDevice> sw = CreateObject<P4SwitchNetDevice>();
+        sw->SetAttribute("P4SwitchArch", UintegerValue(P4SWITCH_ARCH_V1MODEL));
+        sw->SetAttribute("JsonPath", StringValue(CreateDataDirFilename(json)));
+        sw->SetAttribute("FlowTablePath", StringValue(""));
+        sw->SetAttribute("EnableSwap", BooleanValue(enableSwap));
+        node->AddDevice(sw);
+        Ptr<SimpleChannel> channel = CreateObject<SimpleChannel>();
+        Ptr<SimpleNetDevice> port = CreateObject<SimpleNetDevice>();
+        port->SetAddress(Mac48Address::Allocate());
+        port->SetChannel(channel);
+        node->AddDevice(port);
+        sw->AddBridgePort(port);
+        sw->Initialize();
+        return sw;
+    }
+
+    void DoRun() override
+    {
+        SetDataDir(NS_TEST_SOURCEDIR);
+        const std::string primitives = "p4src/primitives/primitives_v1model.json";
+        std::ifstream file(CreateDataDirFilename(primitives));
+        std::stringstream newProgram;
+        newProgram << file.rdbuf();
+
+        std::ostringstream captured;
+        std::streambuf* stderrBuffer = std::cerr.rdbuf(captured.rdbuf());
+        AddSwitch(primitives, false);
+        AddSwitch("p4src/forward/forward_v1model.json", false);
+        // The third swaps from p4src/forward to p4src/primitives
+        P4SwitchCore* core = AddSwitch("p4src/forward/forward_v1model.json", true)->GetCore();
+        bool loaded = core->load_new_config(newProgram.str()) == bm::RuntimeInterface::SUCCESS;
+        bool swapped = core->swap_configs() == bm::RuntimeInterface::SUCCESS;
+        std::cerr.rdbuf(stderrBuffer);
+        NS_TEST_ASSERT_MSG_EQ(loaded, true, "load_new_config failed");
+        NS_TEST_ASSERT_MSG_EQ(swapped, true, "swap_configs failed");
+
+        const std::string text = captured.str();
+        const std::string warning = "counts wall-clock time";
+        size_t warnings = 0;
+        for (size_t at = text.find(warning); at != std::string::npos;
+             at = text.find(warning, at + 1))
+        {
+            warnings++;
+        }
+        NS_TEST_EXPECT_MSG_EQ(P4SwitchCore::DirectMetersCountSimulationTime(),
+                              METER_CLOCK_PATCH,
+                              "P4SwitchCore must find the time source of BMv2's meters");
+        bool wallClock = !METER_CLOCK_PATCH;
+        size_t expected = wallClock ? 2 : 0; // the first and the third switch
+        NS_TEST_EXPECT_MSG_EQ(warnings, expected, "Warnings on stderr: \"" << text << "\"");
+        if (wallClock)
+        {
+            NS_TEST_EXPECT_MSG_NE(text.find("the direct meter MyIngress.policer "),
+                                  std::string::npos,
+                                  "The warning must name the meter: \"" << text << "\"");
+        }
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
 /// Every architecture runs the same program, p4src/forward, with the same .stf
 /// files (the pipeline core runs forward_v1model); p4src/drop checks mark_to_drop()
 /// in the ingress and in the egress on v1model and the pipeline core; p4src/priority checks the
 /// priority queues of v1model, p4src/resubmit and p4src/recirculate its resubmit and recirculation,
-/// p4src/clone its clones (also to a multicast group), p4src/primitives digest(), hash() with max 0
-/// and random() with lo > hi, p4src/lag the LAG member that its multicast picks, and
-/// p4src/bounds register, counter and meter indices out of bounds and a frame that
+/// p4src/clone its clones (also to a multicast group), p4src/primitives digest(), hash() with max
+/// 0, random() with lo > hi and the clock of meters, p4src/lag the LAG member that its multicast
+/// picks, and p4src/bounds register, counter and meter indices out of bounds and a frame that
 /// truncate() makes shorter than an Ethernet header. The pipeline core runs the resubmit,
 /// recirculation, clone and LAG programs too; without egress queues, its egress clones and
 /// recirculated frames leave in another order (*_pipeline.stf)
@@ -1122,6 +1228,22 @@ static class P4PacketTestSuite : public TestSuite
             P4SIM_TEST_QUICK);
         AddTestCase(new StfTestCase("primitives", "v1model", P4SWITCH_ARCH_V1MODEL, "meter.stf"),
                     P4SIM_TEST_QUICK);
+        // A direct meter counts simulation time only with patches/bmv2-meter-clock.patch;
+        // without it, the switch warns
+        if (METER_CLOCK_PATCH)
+        {
+            AddTestCase(
+                new StfTestCase("primitives", "v1model", P4SWITCH_ARCH_V1MODEL, "direct_meter.stf"),
+                P4SIM_TEST_QUICK);
+            // The pipeline core runs BMv2's match tables too
+            AddTestCase(new StfTestCase("primitives",
+                                        "pipeline",
+                                        P4SWITCH_ARCH_PIPELINE,
+                                        "direct_meter.stf",
+                                        "v1model"),
+                        P4SIM_TEST_QUICK);
+        }
+        AddTestCase(new DirectMeterWarningTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new RandomSeedTestCase(), P4SIM_TEST_QUICK);
         AddTestCase(new StfTestCase("lag", "v1model", P4SWITCH_ARCH_V1MODEL, "lag.stf"),
                     P4SIM_TEST_QUICK);

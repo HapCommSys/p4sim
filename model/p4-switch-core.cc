@@ -39,10 +39,12 @@
 #include <array>
 #include <bm/bm_runtime/bm_runtime.h>
 #include <bm/bm_sim/dev_mgr.h>
+#include <bm/bm_sim/meters.h>
 #include <bm/bm_sim/options_parse.h>
 #include <bm/bm_sim/port_monitor.h>
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
@@ -59,6 +61,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <type_traits>
 #include <unistd.h>
 
 #ifndef MFD_NOEXEC_SEAL // glibc before 2.39
@@ -69,6 +72,37 @@ NS_LOG_COMPONENT_DEFINE("P4SwitchCore");
 
 namespace
 {
+
+/// The current simulation time on the clock of BMv2's meters
+bm::Meter::clock::time_point
+MeterClockNow()
+{
+    return bm::Meter::clock::time_point(std::chrono::duration_cast<bm::Meter::clock::duration>(
+        std::chrono::nanoseconds(ns3::Simulator::Now().GetNanoSeconds())));
+}
+
+/// Whether BMv2's meters take a time source (patches/bmv2-meter-clock.patch)
+template <typename M, typename = void>
+struct HasMeterTimeSource : std::false_type
+{
+};
+
+template <typename M>
+struct HasMeterTimeSource<M, std::void_t<decltype(M::set_time_source(&MeterClockNow))>>
+    : std::true_type
+{
+};
+
+/// Make BMv2's meters count simulation time, if they take a time source
+template <typename M>
+void
+UseSimulationTimeForMeters()
+{
+    if constexpr (HasMeterTimeSource<M>::value)
+    {
+        M::set_time_source(&MeterClockNow);
+    }
+}
 
 /**
  * Run a shell command with this standard input and return what it writes to its
@@ -478,6 +512,8 @@ P4SwitchCore::P4SwitchCore(P4SwitchNetDevice* netDevice,
     m_p4SwitchId = switch_id++;
     // The device creates its core when the simulation initializes it
     m_simulationThread = std::this_thread::get_id();
+    // Before the first program is loaded: its meters count time from now on
+    UseSimulationTimeForMeters<bm::Meter>();
     NS_LOG_INFO("Initialized P4 Switch with ID: " << m_p4SwitchId);
 }
 
@@ -781,6 +817,7 @@ P4SwitchCore::TrySwap()
     {
         ResolveSchedulerFields(); // the new program may name them differently
     }
+    CheckDirectMeters();
     ProgramSwapped();
     NS_LOG_INFO("Switch " << m_p4SwitchId << " swapped its P4 program; " << m_heldFrames.size()
                           << " held frames enter the pipeline");
@@ -928,6 +965,39 @@ P4SwitchCore::WarnOnce(const std::string& message)
     if (m_warnings.insert(message).second)
     {
         std::cerr << "P4sim warning: switch " << m_p4SwitchId << ": " << message << std::endl;
+    }
+}
+
+bool
+P4SwitchCore::DirectMetersCountSimulationTime()
+{
+    return HasMeterTimeSource<bm::Meter>::value;
+}
+
+void
+P4SwitchCore::CheckDirectMeters()
+{
+    if (DirectMetersCountSimulationTime())
+    {
+        return;
+    }
+    Json::Value root;
+    Json::CharReaderBuilder reader;
+    std::string errors;
+    std::istringstream config(get_config());
+    if (!Json::parseFromStream(reader, config, &root, &errors))
+    {
+        return; // BMv2 has loaded this JSON, so this does not happen
+    }
+    for (const Json::Value& meter : root["meter_arrays"])
+    {
+        if (meter["is_direct"].asBool())
+        {
+            WarnOnce("the direct meter " + meter["name"].asString() +
+                     " counts wall-clock time, so its colours depend on how fast the "
+                     "simulation runs: this BMv2 lacks patches/bmv2-meter-clock.patch "
+                     "(install.sh with BMV2_REBUILD=1 installs a BMv2 with it)");
+        }
     }
 }
 
@@ -1436,6 +1506,7 @@ P4SwitchCore::InitializeSwitchFromP4Json(const std::string& jsonPath)
         NS_ABORT_MSG_IF(!m_programFeatures->LoadFile(jsonPath, &error),
                         "Switch " << m_p4SwitchId << ": " << error);
     }
+    CheckDirectMeters();
     NS_LOG_INFO("P4 json applied successfully.");
 }
 
