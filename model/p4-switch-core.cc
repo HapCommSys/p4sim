@@ -1280,8 +1280,19 @@ P4SwitchCore::StartIngress()
     CheckPendingSwap(); // the ingress may drop the packet
     if (m_ingressServiceTime.IsZero())
     {
-        // No rate limit: the pipeline takes the packet at once
-        HandleIngressPipeline();
+        // No rate limit: the pipeline takes the packet at once. A packet that
+        // the running pass puts back (resubmit) waits until that pass is over,
+        // and the loop below takes it: the stack does not grow with each pass.
+        if (m_inIngress)
+        {
+            return;
+        }
+        m_inIngress = true;
+        while (GetNInputPackets() > 0)
+        {
+            HandleIngressPipeline();
+        }
+        m_inIngress = false;
         return;
     }
     if (P4simIsPending(m_ingressEvent))
@@ -1317,6 +1328,33 @@ P4SwitchCore::ServeIngress()
         m_ingressEvent =
             Simulator::Schedule(m_ingressServiceTime, &P4SwitchCore::ServeIngress, this);
     }
+}
+
+bool
+P4SwitchCore::CountReentry(const bm::Packet& packet)
+{
+    // Only the passes at one point in time count: a loop in which time goes on
+    // (SwitchRate, PipelineDelay, a busy port) does not stop the simulation
+    Time now = Simulator::Now();
+    if (now != m_reentryTime)
+    {
+        m_reentries.clear();
+        m_reentryTime = now;
+    }
+    if (++m_reentries[packet.get_packet_id()] <= MAX_REENTRIES)
+    {
+        return true;
+    }
+    NS_LOG_DEBUG("Switch " << m_p4SwitchId << ": packet " << packet.get_packet_id()
+                           << " went back into the pipeline " << MAX_REENTRIES
+                           << " times at this point in time: dropped");
+    WarnOnce("a packet and its copies went back into the pipeline (resubmit, recirculation, "
+             "egress clone) " +
+             std::to_string(MAX_REENTRIES) +
+             " times at one point in time; further copies are dropped. Does the program "
+             "pass packets on without end? SwitchRate (resubmit) or PipelineDelay "
+             "(recirculation, egress clone) lets each pass take time, without this limit.");
+    return false;
 }
 
 void

@@ -59,7 +59,15 @@ simulation. The attributes of `P4SwitchNetDevice` set the timing:
   switch: an idle pipeline takes a packet at once, and packets that arrive while
   it is busy wait in the input buffer, or are dropped (`MacRxDrop`) when it is
   full. Resubmitted and recirculated passes count too. With the default, 0, only
-  the links limit the traffic, as in a hardware switch.
+  the links limit the traffic, as in a hardware switch. A resubmitted pass then
+  takes no simulated time; without `PipelineDelay`, nor does a recirculated
+  one, nor an egress clone that the egress drops again before it reaches a
+  port. A packet and its copies therefore go back into the pipeline
+  (resubmit, recirculation, egress clone) at most
+  `P4SwitchCore::MAX_REENTRIES` (4096) times at one point in time. Further
+  copies are dropped, with a warning on stderr, so that a program that passes
+  packets on without end cannot stop the simulation; BMv2 would pass them for
+  ever.
 - **`PipelineDelay`** adds a fixed latency to every packet instead and does not
   change the throughput.
 - **`TransferBufferSize`** stands for the port queue after the egress of a

@@ -215,6 +215,7 @@ For a first look, the [P4sim website](https://mingyumaz.github.io/p4sim/) explai
 ## Known Limitations
 
 - `SwitchRate` models only the throughput of the P4 pipeline, not its per-packet latency: a packet that finds the pipeline idle passes it without delay. Use `PipelineDelay` or a `TargetProfile` for the latency.
+- On v1model and PSA, a packet and its copies go back into the pipeline (resubmit, recirculation, egress clone) at most 4096 times at one point in time; further copies are dropped, with a warning. Without `SwitchRate`, a resubmitted pass takes no simulated time; without `PipelineDelay`, nor does a recirculated one, nor an egress clone that the egress drops again. A program that does so without end would otherwise stop the simulation ([doc/switch.md](doc/switch.md)).
 - Every device stores a frame completely before it forwards it, except a switch with the `cut-through-reference` profile (v1model, switched-Ethernet ports, no buffer). P4sim does not model the stages of a hardware pipeline; the `tofino-like` profile gives the latency of Tofino's ingress pipeline by a published linear model ([doc/latency-model.md](doc/latency-model.md)).
 - ns-3.39 to ns-3.49; tested with ns-3.39 and ns-3.49.
 - PNA has no Thrift service of its own: its `FlowTablePath` holds commands of BMv2's generic `bm_CLI`, which has the table commands but not the time commands of `pna_nic_CLI`.

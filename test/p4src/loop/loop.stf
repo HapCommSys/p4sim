@@ -1,0 +1,51 @@
+# A frame that goes back into the pipeline without end. Without SwitchRate and
+# PipelineDelay, a resubmitted or recirculated pass takes no simulated time, nor
+# does an egress clone that the egress drops again: the switch drops a packet
+# and its copies once they have gone back P4SwitchCore::MAX_REENTRIES (4096)
+# times at one point in time, so that the simulation goes on. (Before, an
+# endless resubmit overflowed the stack, and an endless recirculation or egress
+# clone kept the simulation at one point in time.)
+# EtherType 9001: the ingress resubmits the frame, 9002: the egress recirculates
+# it, 9003: the egress clones it to session 5 (port 1) and drops it, as often as
+# the first 16 bits after the Ethernet header say, ffff without end. The egress
+# writes how often it went back into the low 16 bits of the source MAC. Frames
+# A to G and J to M come alone, so that all the passes of each are at one point
+# in time; G and M show that the switch still forwards, and H and I, which
+# arrive together, that the limit counts each packet on its own.
+
+mirroring_add 5 1
+
+at 1000
+packet 0 000000000001 000000000000 9001  1000 0001   # A, resubmitted 4096 times
+at 1100
+packet 0 000000000001 000000000000 9001  1001 0002   # B, 4097 times: dropped
+at 1200
+packet 0 000000000001 000000000000 9001  ffff 0003   # C, without end: dropped
+at 1300
+packet 0 000000000001 000000000000 9002  1000 0004   # D, recirculated 4096 times
+at 1400
+packet 0 000000000001 000000000000 9002  1001 0005   # E, 4097 times: dropped
+at 1500
+packet 0 000000000001 000000000000 9002  ffff 0006   # F, without end: dropped
+at 1600
+packet 0 000000000001 000000000000 9000  0000 0007   # G, neither
+at 1700
+packet 0 000000000001 000000000000 9001  0bb8 0008   # H, resubmitted 3000 times, and
+packet 0 000000000001 000000000000 9001  0bb8 0009   # I at the same time: 6000 in all
+at 1800
+packet 0 000000000001 000000000000 9003  1000 000a   # J, cloned 4096 times
+at 1900
+packet 0 000000000001 000000000000 9003  1001 000b   # K, 4097 times: no clone left
+at 2000
+packet 0 000000000001 000000000000 9003  ffff 000c   # L, without end: no clone left
+at 2100
+packet 0 000000000001 000000000000 9000  0000 000d   # M, none of these
+
+#        dst          src          type
+expect 1 000000000001 000000001000 9001  1000 0001   # A
+expect 1 000000000001 000000001000 9002  1000 0004   # D
+expect 1 000000000001 000000000000 9000  0000 0007   # G
+expect 1 000000000001 000000000bb8 9001  0bb8 0008   # H
+expect 1 000000000001 000000000bb8 9001  0bb8 0009   # I
+expect 1 000000000001 000000001000 9003  1000 000a   # J
+expect 1 000000000001 000000000000 9000  0000 000d   # M

@@ -148,6 +148,12 @@ Scope and Limitations
   (``patches/bmv2-spdlog-cxx20.patch``).
 * The P4 program sees every frame, ARP included, and must forward it; the
   example programs do.
+* On v1model and PSA, a packet and its copies go back into the pipeline
+  (resubmit, recirculation, egress clone) at most 4096 times at one point in
+  time; further copies are dropped, with a warning.  Without ``SwitchRate``, a
+  resubmitted pass takes no simulated time; without ``PipelineDelay``, nor does
+  a recirculated one, nor an egress clone that the egress drops again.  A
+  program that does so without end would otherwise stop the simulation.
 * PNA has no Thrift service of its own: its ``FlowTablePath`` holds commands of
   BMv2's generic ``bm_CLI``, which has the table commands but not the time
   commands of ``pna_nic_CLI``.
@@ -451,7 +457,7 @@ Troubleshooting
 Validation
 **********
 
-The module has 24 test suites with 278 test cases, from unit tests of
+The module has 24 test suites with 288 test cases, from unit tests of
 single classes to packet tests that send frames through a switch and check the
 frames that leave it (``p4-packet``, with test files in the format of p4c's
 STF).  Among them:
