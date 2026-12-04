@@ -1789,6 +1789,11 @@ LineParser::SetQueue(bool rate)
     {
         return Unsupported("this switch has no Thrift service for it");
     }
+    if (!m_target.queues)
+    {
+        // The CLI's call changes nothing on this switch
+        return Unsupported("this switch has no egress queues");
+    }
     const bool psa = (m_target.cli == P4FlowTableLoader::Cli::PSA_SWITCH);
     if (m_args.empty())
     {
@@ -2035,6 +2040,7 @@ P4FlowTableLoader::TargetOf(P4SwitchCore& core)
         target.cli = Cli::SIMPLE_SWITCH;
         target.pre = lagPre;
         target.service = true;
+        target.queues = true;
         target.priorities = v1model->GetNQueuesPerPort();
     }
     else if (auto* psa = dynamic_cast<P4CorePsa*>(&core))
@@ -2042,6 +2048,7 @@ P4FlowTableLoader::TargetOf(P4SwitchCore& core)
         target.cli = Cli::PSA_SWITCH;
         target.pre = lagPre;
         target.service = true;
+        target.queues = true;
         target.priorities = psa->GetNQueuesPerPort();
     }
     else if (dynamic_cast<P4PnaNic*>(&core))
@@ -2051,9 +2058,11 @@ P4FlowTableLoader::TargetOf(P4SwitchCore& core)
     }
     else
     {
-        // The pipeline core: simple_switch_CLI without the "simple_switch" service
+        // The pipeline core: simple_switch_CLI; the "simple_switch" service
+        // without egress queues
         target.cli = Cli::SIMPLE_SWITCH;
         target.pre = lagPre;
+        target.service = true;
     }
     return target;
 }

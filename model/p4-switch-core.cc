@@ -1177,6 +1177,27 @@ P4SwitchCore::PortCanTakePacket(uint32_t port, bool transmitterFree) const
 void
 P4SwitchCore::Enqueue(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet)
 {
+    EnterPipeline(egress_port, false, std::move(packet));
+}
+
+void
+P4SwitchCore::EnqueueRecirculation(std::unique_ptr<bm::Packet>&& packet)
+{
+    EnterPipeline(0, true, std::move(packet));
+}
+
+void
+P4SwitchCore::ReenterIngress(std::unique_ptr<bm::Packet>&& packet)
+{
+    NS_FATAL_ERROR("Switch " << m_p4SwitchId
+                             << ": this core does not take packets back into its ingress");
+}
+
+void
+P4SwitchCore::EnterPipeline(uint32_t egress_port,
+                            bool toIngress,
+                            std::unique_ptr<bm::Packet>&& packet)
+{
     CheckPendingSwap(); // a full egress queue, or a busy port without one, drops the packet
     Time now = Simulator::Now();
     // The packet of an ingress pass leaves at the time the target profile
@@ -1193,10 +1214,10 @@ P4SwitchCore::Enqueue(uint32_t egress_port, std::unique_ptr<bm::Packet>&& packet
         m_passReleaseSet ? m_passBytes : static_cast<uint32_t>(packet->get_data_size());
     if (leaves == now && m_pipelinePackets.empty())
     {
-        LeavePipeline(egress_port, frameBytes, std::move(packet));
+        LeavePipeline(egress_port, toIngress, frameBytes, std::move(packet));
         return;
     }
-    m_pipelinePackets.push_back({leaves, egress_port, frameBytes, std::move(packet)});
+    m_pipelinePackets.push_back({leaves, egress_port, toIngress, frameBytes, std::move(packet)});
     if (!P4simIsPending(m_pipelineEvent))
     {
         m_pipelineEvent = Simulator::Schedule(m_pipelinePackets.front().leaves - now,
@@ -1214,10 +1235,11 @@ P4SwitchCore::ReleaseFromPipeline()
     {
         PipelinePacket next = std::move(m_pipelinePackets.front());
         m_pipelinePackets.pop_front();
-        LeavePipeline(next.egressPort, next.frameBytes, std::move(next.packet));
+        LeavePipeline(next.egressPort, next.toIngress, next.frameBytes, std::move(next.packet));
     }
-    // EnqueueNow() may have scheduled this again, for a new packet (an egress
-    // clone): replace that event with one for the oldest packet.
+    // EnqueueNow() or ReenterIngress() may have scheduled this again, for a new
+    // packet (an egress clone, a recirculated packet's next pass): replace that
+    // event with one for the oldest packet.
     Simulator::Cancel(m_pipelineEvent);
     if (!m_pipelinePackets.empty())
     {
@@ -1229,9 +1251,15 @@ P4SwitchCore::ReleaseFromPipeline()
 
 void
 P4SwitchCore::LeavePipeline(uint32_t egress_port,
+                            bool toIngress,
                             uint32_t frameBytes,
                             std::unique_ptr<bm::Packet>&& packet)
 {
+    if (toIngress)
+    {
+        ReenterIngress(std::move(packet));
+        return;
+    }
     // A port without a queue takes the frame only if it is free now, when the
     // frame would start on it. This is decided now, not when the packet
     // entered the pipeline: the frames before it on that port have passed the

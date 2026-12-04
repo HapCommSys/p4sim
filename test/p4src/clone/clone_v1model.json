@@ -98,6 +98,11 @@
       "id" : 5,
       "name" : "fl_2",
       "elements" : []
+    },
+    {
+      "id" : 6,
+      "name" : "fl_3",
+      "elements" : []
     }
   ],
   "errors" : [
@@ -150,7 +155,7 @@
       "id" : 0,
       "source_info" : {
         "filename" : "clone_v1model.p4",
-        "line" : 80,
+        "line" : 102,
         "column" : 8,
         "source_fragment" : "MyDeparser"
       },
@@ -165,7 +170,7 @@
   "learn_lists" : [],
   "actions" : [
     {
-      "name" : "clone_v1model53",
+      "name" : "clone_v1model62",
       "id" : 0,
       "runtime_data" : [],
       "primitives" : [
@@ -183,7 +188,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 53,
+            "line" : 62,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 5)"
           }
@@ -191,7 +196,7 @@
       ]
     },
     {
-      "name" : "clone_v1model55",
+      "name" : "clone_v1model64",
       "id" : 1,
       "runtime_data" : [],
       "primitives" : [
@@ -209,7 +214,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 55,
+            "line" : 64,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 6)"
           }
@@ -217,7 +222,7 @@
       ]
     },
     {
-      "name" : "clone_v1model57",
+      "name" : "clone_v1model66",
       "id" : 2,
       "runtime_data" : [],
       "primitives" : [
@@ -235,7 +240,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 57,
+            "line" : 66,
             "column" : 12,
             "source_fragment" : "clone_preserving_field_list(CloneType.I2E, 5, 1)"
           }
@@ -243,7 +248,7 @@
       ]
     },
     {
-      "name" : "clone_v1model59",
+      "name" : "clone_v1model68",
       "id" : 3,
       "runtime_data" : [],
       "primitives" : [
@@ -261,7 +266,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 59,
+            "line" : 68,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 0)"
           }
@@ -269,8 +274,78 @@
       ]
     },
     {
-      "name" : "clone_v1model50",
+      "name" : "clone_v1model70",
       "id" : 4,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "assign",
+          "parameters" : [
+            {
+              "type" : "field",
+              "value" : ["standard_metadata", "mcast_grp"]
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x0001"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 70,
+            "column" : 12,
+            "source_fragment" : "smeta.mcast_grp = 1"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model72",
+      "id" : 5,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "resubmit",
+          "parameters" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x1"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 72,
+            "column" : 12,
+            "source_fragment" : "resubmit_preserving_field_list(1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model74",
+      "id" : 6,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "resubmit",
+          "parameters" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x1"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 74,
+            "column" : 12,
+            "source_fragment" : "resubmit_preserving_field_list(1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model59",
+      "id" : 7,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -287,7 +362,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 50,
+            "line" : 59,
             "column" : 8,
             "source_fragment" : "smeta.egress_spec = 1"
           }
@@ -306,7 +381,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 51,
+            "line" : 60,
             "column" : 8,
             "source_fragment" : "meta.tag = 0xab"
           }
@@ -314,8 +389,8 @@
       ]
     },
     {
-      "name" : "clone_v1model71",
-      "id" : 5,
+      "name" : "clone_v1model86",
+      "id" : 8,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -332,7 +407,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 71,
+            "line" : 86,
             "column" : 12,
             "source_fragment" : "clone(CloneType.E2E, 5)"
           }
@@ -340,8 +415,82 @@
       ]
     },
     {
-      "name" : "clone_v1model67",
-      "id" : 6,
+      "name" : "clone_v1model88",
+      "id" : 9,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "clone_egress_pkt_to_egress",
+          "parameters" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x00000005"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x1"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 88,
+            "column" : 12,
+            "source_fragment" : "clone_preserving_field_list(CloneType.E2E, 5, 1)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model92",
+      "id" : 10,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "mark_to_drop",
+          "parameters" : [
+            {
+              "type" : "header",
+              "value" : "standard_metadata"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 92,
+            "column" : 16,
+            "source_fragment" : "mark_to_drop(smeta)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model90",
+      "id" : 11,
+      "runtime_data" : [],
+      "primitives" : [
+        {
+          "op" : "clone_egress_pkt_to_egress",
+          "parameters" : [
+            {
+              "type" : "hexstr",
+              "value" : "0x00000005"
+            },
+            {
+              "type" : "hexstr",
+              "value" : "0x6"
+            }
+          ],
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 90,
+            "column" : 12,
+            "source_fragment" : "clone(CloneType.E2E, 5)"
+          }
+        }
+      ]
+    },
+    {
+      "name" : "clone_v1model82",
+      "id" : 12,
       "runtime_data" : [],
       "primitives" : [
         {
@@ -441,7 +590,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 67,
+            "line" : 82,
             "column" : 8,
             "source_fragment" : "hdr.ethernet.dstAddr[15:8] = (bit<8>) smeta.instance_type"
           }
@@ -503,7 +652,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 68,
+            "line" : 83,
             "column" : 8,
             "source_fragment" : "hdr.ethernet.srcAddr[7:0] = meta.tag"
           }
@@ -605,7 +754,7 @@
           ],
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 69,
+            "line" : 84,
             "column" : 8,
             "source_fragment" : "hdr.ethernet.srcAddr[15:8] = (bit<8>) smeta.egress_rid"
           }
@@ -619,18 +768,18 @@
       "id" : 0,
       "source_info" : {
         "filename" : "clone_v1model.p4",
-        "line" : 47,
+        "line" : 56,
         "column" : 8,
         "source_fragment" : "MyIngress"
       },
-      "init_table" : "tbl_clone_v1model50",
+      "init_table" : "tbl_clone_v1model59",
       "tables" : [
         {
-          "name" : "tbl_clone_v1model50",
+          "name" : "tbl_clone_v1model59",
           "id" : 0,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 50,
+            "line" : 59,
             "column" : 26,
             "source_fragment" : "= 1; ..."
           },
@@ -641,25 +790,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [4],
-          "actions" : ["clone_v1model50"],
+          "action_ids" : [7],
+          "actions" : ["clone_v1model59"],
           "base_default_next" : "node_3",
           "next_tables" : {
-            "clone_v1model50" : "node_3"
+            "clone_v1model59" : "node_3"
           },
           "default_entry" : {
-            "action_id" : 4,
+            "action_id" : 7,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_clone_v1model53",
+          "name" : "tbl_clone_v1model62",
           "id" : 1,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 53,
+            "line" : 62,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 5)"
           },
@@ -671,10 +820,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [0],
-          "actions" : ["clone_v1model53"],
+          "actions" : ["clone_v1model62"],
           "base_default_next" : null,
           "next_tables" : {
-            "clone_v1model53" : null
+            "clone_v1model62" : null
           },
           "default_entry" : {
             "action_id" : 0,
@@ -684,11 +833,11 @@
           }
         },
         {
-          "name" : "tbl_clone_v1model55",
+          "name" : "tbl_clone_v1model64",
           "id" : 2,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 55,
+            "line" : 64,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 6)"
           },
@@ -700,10 +849,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [1],
-          "actions" : ["clone_v1model55"],
+          "actions" : ["clone_v1model64"],
           "base_default_next" : null,
           "next_tables" : {
-            "clone_v1model55" : null
+            "clone_v1model64" : null
           },
           "default_entry" : {
             "action_id" : 1,
@@ -713,11 +862,11 @@
           }
         },
         {
-          "name" : "tbl_clone_v1model57",
+          "name" : "tbl_clone_v1model66",
           "id" : 3,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 57,
+            "line" : 66,
             "column" : 12,
             "source_fragment" : "clone_preserving_field_list(CloneType.I2E, 5, 1)"
           },
@@ -729,10 +878,10 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [2],
-          "actions" : ["clone_v1model57"],
+          "actions" : ["clone_v1model66"],
           "base_default_next" : null,
           "next_tables" : {
-            "clone_v1model57" : null
+            "clone_v1model66" : null
           },
           "default_entry" : {
             "action_id" : 2,
@@ -742,11 +891,11 @@
           }
         },
         {
-          "name" : "tbl_clone_v1model59",
+          "name" : "tbl_clone_v1model68",
           "id" : 4,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 59,
+            "line" : 68,
             "column" : 12,
             "source_fragment" : "clone(CloneType.I2E, 0)"
           },
@@ -758,13 +907,100 @@
           "support_timeout" : false,
           "direct_meters" : null,
           "action_ids" : [3],
-          "actions" : ["clone_v1model59"],
+          "actions" : ["clone_v1model68"],
           "base_default_next" : null,
           "next_tables" : {
-            "clone_v1model59" : null
+            "clone_v1model68" : null
           },
           "default_entry" : {
             "action_id" : 3,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model70",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 70,
+            "column" : 28,
+            "source_fragment" : "="
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [4],
+          "actions" : ["clone_v1model70"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "clone_v1model70" : null
+          },
+          "default_entry" : {
+            "action_id" : 4,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model72",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 72,
+            "column" : 12,
+            "source_fragment" : "resubmit_preserving_field_list(1)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [5],
+          "actions" : ["clone_v1model72"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "clone_v1model72" : null
+          },
+          "default_entry" : {
+            "action_id" : 5,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model74",
+          "id" : 7,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 74,
+            "column" : 12,
+            "source_fragment" : "resubmit_preserving_field_list(1)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [6],
+          "actions" : ["clone_v1model74"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "clone_v1model74" : null
+          },
+          "default_entry" : {
+            "action_id" : 6,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -778,7 +1014,7 @@
           "id" : 0,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 52,
+            "line" : 61,
             "column" : 12,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 1"
           },
@@ -806,7 +1042,7 @@
               }
             }
           },
-          "true_next" : "tbl_clone_v1model53",
+          "true_next" : "tbl_clone_v1model62",
           "false_next" : "node_5"
         },
         {
@@ -814,7 +1050,7 @@
           "id" : 1,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 54,
+            "line" : 63,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 3"
           },
@@ -842,7 +1078,7 @@
               }
             }
           },
-          "true_next" : "tbl_clone_v1model55",
+          "true_next" : "tbl_clone_v1model64",
           "false_next" : "node_7"
         },
         {
@@ -850,7 +1086,7 @@
           "id" : 2,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 56,
+            "line" : 65,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 4"
           },
@@ -878,7 +1114,7 @@
               }
             }
           },
-          "true_next" : "tbl_clone_v1model57",
+          "true_next" : "tbl_clone_v1model66",
           "false_next" : "node_9"
         },
         {
@@ -886,7 +1122,7 @@
           "id" : 3,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 58,
+            "line" : 67,
             "column" : 19,
             "source_fragment" : "hdr.ethernet.etherType[3:0] == 5"
           },
@@ -914,8 +1150,136 @@
               }
             }
           },
+          "true_next" : "tbl_clone_v1model68",
+          "false_next" : "node_11"
+        },
+        {
+          "name" : "node_11",
+          "id" : 4,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 69,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType[3:0] == 6"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x0f"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x06"
+              }
+            }
+          },
+          "true_next" : "tbl_clone_v1model70",
+          "false_next" : "node_13"
+        },
+        {
+          "name" : "node_13",
+          "id" : 5,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 71,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType[3:0] == 8 && smeta.instance_type == 0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "and",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["ethernet", "etherType"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x0f"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x08"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["standard_metadata", "instance_type"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x00000000"
+                  }
+                }
+              }
+            }
+          },
+          "true_next" : "tbl_clone_v1model72",
+          "false_next" : "node_15"
+        },
+        {
+          "name" : "node_15",
+          "id" : 6,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 73,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType[3:0] == 9"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x0f"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x09"
+              }
+            }
+          },
           "false_next" : null,
-          "true_next" : "tbl_clone_v1model59"
+          "true_next" : "tbl_clone_v1model74"
         }
       ]
     },
@@ -924,18 +1288,18 @@
       "id" : 1,
       "source_info" : {
         "filename" : "clone_v1model.p4",
-        "line" : 64,
+        "line" : 79,
         "column" : 8,
         "source_fragment" : "MyEgress"
       },
-      "init_table" : "tbl_clone_v1model67",
+      "init_table" : "tbl_clone_v1model82",
       "tables" : [
         {
-          "name" : "tbl_clone_v1model67",
-          "id" : 5,
+          "name" : "tbl_clone_v1model82",
+          "id" : 8,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 67,
+            "line" : 82,
             "column" : 35,
             "source_fragment" : "= (bit<8>) smeta.instance_type; ..."
           },
@@ -946,25 +1310,25 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [6],
-          "actions" : ["clone_v1model67"],
-          "base_default_next" : "node_14",
+          "action_ids" : [12],
+          "actions" : ["clone_v1model82"],
+          "base_default_next" : "node_20",
           "next_tables" : {
-            "clone_v1model67" : "node_14"
+            "clone_v1model82" : "node_20"
           },
           "default_entry" : {
-            "action_id" : 6,
+            "action_id" : 12,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
           }
         },
         {
-          "name" : "tbl_clone_v1model71",
-          "id" : 6,
+          "name" : "tbl_clone_v1model86",
+          "id" : 9,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 71,
+            "line" : 86,
             "column" : 12,
             "source_fragment" : "clone(CloneType.E2E, 5)"
           },
@@ -975,14 +1339,101 @@
           "with_counters" : false,
           "support_timeout" : false,
           "direct_meters" : null,
-          "action_ids" : [5],
-          "actions" : ["clone_v1model71"],
+          "action_ids" : [8],
+          "actions" : ["clone_v1model86"],
           "base_default_next" : null,
           "next_tables" : {
-            "clone_v1model71" : null
+            "clone_v1model86" : null
           },
           "default_entry" : {
-            "action_id" : 5,
+            "action_id" : 8,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model88",
+          "id" : 10,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 88,
+            "column" : 12,
+            "source_fragment" : "clone_preserving_field_list(CloneType.E2E, 5, 1)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [9],
+          "actions" : ["clone_v1model88"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "clone_v1model88" : null
+          },
+          "default_entry" : {
+            "action_id" : 9,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model90",
+          "id" : 11,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 90,
+            "column" : 12,
+            "source_fragment" : "clone(CloneType.E2E, 5)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [11],
+          "actions" : ["clone_v1model90"],
+          "base_default_next" : "node_26",
+          "next_tables" : {
+            "clone_v1model90" : "node_26"
+          },
+          "default_entry" : {
+            "action_id" : 11,
+            "action_const" : true,
+            "action_data" : [],
+            "action_entry_const" : true
+          }
+        },
+        {
+          "name" : "tbl_clone_v1model92",
+          "id" : 12,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 92,
+            "column" : 16,
+            "source_fragment" : "mark_to_drop(smeta)"
+          },
+          "key" : [],
+          "match_type" : "exact",
+          "type" : "simple",
+          "max_size" : 1024,
+          "with_counters" : false,
+          "support_timeout" : false,
+          "direct_meters" : null,
+          "action_ids" : [10],
+          "actions" : ["clone_v1model92"],
+          "base_default_next" : null,
+          "next_tables" : {
+            "clone_v1model92" : null
+          },
+          "default_entry" : {
+            "action_id" : 10,
             "action_const" : true,
             "action_data" : [],
             "action_entry_const" : true
@@ -992,11 +1443,11 @@
       "action_profiles" : [],
       "conditionals" : [
         {
-          "name" : "node_14",
-          "id" : 4,
+          "name" : "node_20",
+          "id" : 7,
           "source_info" : {
             "filename" : "clone_v1model.p4",
-            "line" : 70,
+            "line" : 85,
             "column" : 12,
             "source_fragment" : "smeta.instance_type == 0 && hdr.ethernet.etherType[3:0] == 2"
           },
@@ -1044,8 +1495,126 @@
               }
             }
           },
+          "true_next" : "tbl_clone_v1model86",
+          "false_next" : "node_22"
+        },
+        {
+          "name" : "node_22",
+          "id" : 8,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 87,
+            "column" : 19,
+            "source_fragment" : "smeta.instance_type == 0 && hdr.ethernet.etherType[3:0] == 7"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "and",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["standard_metadata", "instance_type"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x00000000"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "==",
+                  "left" : {
+                    "type" : "expression",
+                    "value" : {
+                      "op" : "&",
+                      "left" : {
+                        "type" : "field",
+                        "value" : ["ethernet", "etherType"]
+                      },
+                      "right" : {
+                        "type" : "hexstr",
+                        "value" : "0x0f"
+                      }
+                    }
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x07"
+                  }
+                }
+              }
+            }
+          },
+          "true_next" : "tbl_clone_v1model88",
+          "false_next" : "node_24"
+        },
+        {
+          "name" : "node_24",
+          "id" : 9,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 89,
+            "column" : 19,
+            "source_fragment" : "hdr.ethernet.etherType[3:0] == 10"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "==",
+              "left" : {
+                "type" : "expression",
+                "value" : {
+                  "op" : "&",
+                  "left" : {
+                    "type" : "field",
+                    "value" : ["ethernet", "etherType"]
+                  },
+                  "right" : {
+                    "type" : "hexstr",
+                    "value" : "0x0f"
+                  }
+                }
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x0a"
+              }
+            }
+          },
           "false_next" : null,
-          "true_next" : "tbl_clone_v1model71"
+          "true_next" : "tbl_clone_v1model90"
+        },
+        {
+          "name" : "node_26",
+          "id" : 10,
+          "source_info" : {
+            "filename" : "clone_v1model.p4",
+            "line" : 91,
+            "column" : 16,
+            "source_fragment" : "smeta.instance_type != 0"
+          },
+          "expression" : {
+            "type" : "expression",
+            "value" : {
+              "op" : "!=",
+              "left" : {
+                "type" : "field",
+                "value" : ["standard_metadata", "instance_type"]
+              },
+              "right" : {
+                "type" : "hexstr",
+                "value" : "0x00000000"
+              }
+            }
+          },
+          "false_next" : null,
+          "true_next" : "tbl_clone_v1model92"
         }
       ]
     }

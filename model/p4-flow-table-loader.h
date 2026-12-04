@@ -49,9 +49,10 @@ class P4SwitchCore;
  *
  * Commands: table_add, table_set_default, table_set_timeout, mc_mgrp_create,
  * mc_node_create, mc_node_associate, mc_set_lag_membership, meter_set_rates,
- * meter_array_set_rates, counter_write, register_write, and on v1model and
- * PSA mirroring_add, mirroring_add_mc, set_queue_depth, set_queue_rate, on
- * v1model mirroring_delete. Parse() reads the whole file first: if a line
+ * meter_array_set_rates, counter_write, register_write, on v1model, PSA and
+ * the pipeline core mirroring_add and mirroring_add_mc, on v1model and PSA
+ * set_queue_depth and set_queue_rate, on v1model and the pipeline core
+ * mirroring_delete. Parse() reads the whole file first: if a line
  * holds another command, or anything that the CLI would not survive (it stops
  * there and skips the rest of the file), Parse() names it and the caller runs
  * the whole file in the CLI instead, so that nothing changes.
@@ -73,6 +74,7 @@ class P4FlowTableLoader
         Cli cli{Cli::SIMPLE_SWITCH}; //!< its runtime CLI
         bool pre{false};             //!< it has the packet replication engine that the CLI uses
         bool service{false};         //!< it has the CLI's own Thrift service (mirroring, queues)
+        bool queues{false};          //!< it has egress queues for the service's queue commands
         size_t priorities{0};        //!< priority queues per port (set_queue_depth with a priority)
     };
 

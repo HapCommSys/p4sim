@@ -34,6 +34,7 @@ cpp_examples = [
     ("p4-ecn", "True", "False"),
     ("p4-mri", "True", "False"),
     ("p4-multicast", "True", "False"),
+    ("p4-multicast --arch=3", "True", "False"),
     ("p4-queue-test", "True", "False"),
     ("p4-priority-queues", "True", "False"),
     ("p4-priority-queues --priority=0", "True", "False"),
